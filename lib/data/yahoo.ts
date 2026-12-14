@@ -1,4 +1,6 @@
 import YahooFinance from "yahoo-finance2";
+import type { AnnualStatement } from "./annual";
+import type { QualityFlag } from "./bounds";
 import { TickerNotFoundError } from "./errors";
 import type { Bar } from "./metrics";
 import { withRetry } from "./retry";
@@ -66,6 +68,8 @@ export type FundamentalsData = {
   currentRatio: number | null;
   revenueGrowthYoy: number | null; // decimal, latest quarter vs year-ago quarter
   earningsGrowthYoy: number | null; // decimal, latest quarter vs year-ago quarter
+  isFinancial: boolean | null; // null when sector/industry unknown
+  qualityFlags: QualityFlag[];
 };
 
 export type MarketData = {
@@ -101,6 +105,11 @@ export function mapFundamentals(s: Obj): FundamentalsData {
   const detail = obj(s.summaryDetail);
   const stats = obj(s.defaultKeyStatistics);
   const fin = obj(s.financialData);
+  const earningsGrowth = suspectZero(
+    "earnings_growth_yoy",
+    num(fin.earningsGrowth),
+    num(stats.earningsQuarterlyGrowth),
+  );
   return {
     name: str(price.longName) ?? str(price.shortName),
     sector: str(profile.sectorDisp) ?? str(profile.sector),
@@ -110,14 +119,57 @@ export function mapFundamentals(s: Obj): FundamentalsData {
     evEbitda: num(stats.enterpriseToEbitda),
     dividendYield: num(detail.dividendYield),
     roe: num(fin.returnOnEquity),
-    roce: null,
+    roce: null, // filled from annual statements (fetchAnnualFinancials)
     operatingMargin: num(fin.operatingMargins),
     netMargin: num(fin.profitMargins),
     debtToEquity: div100(num(fin.debtToEquity)),
     currentRatio: num(fin.currentRatio),
     revenueGrowthYoy: num(fin.revenueGrowth),
-    earningsGrowthYoy: num(fin.earningsGrowth),
+    earningsGrowthYoy: earningsGrowth.value,
+    isFinancial: isFinancialIndustry(
+      str(profile.industryDisp) ?? str(profile.industry),
+      str(profile.sectorDisp) ?? str(profile.sector),
+    ),
+    qualityFlags: earningsGrowth.flags,
   };
+}
+
+/**
+ * Yahoo sometimes reports exactly 0 as a placeholder (seen: INFY
+ * financialData.earningsGrowth = 0 while earningsQuarterlyGrowth = -0.026).
+ * A 0 contradicted by a second Yahoo field for the same measure is treated as
+ * missing and flagged; we never substitute the other value.
+ */
+export function suspectZero(
+  field: string,
+  value: number | null,
+  corroborating: number | null,
+): { value: number | null; flags: QualityFlag[] } {
+  if (value === 0 && corroborating !== null && corroborating !== 0) {
+    return {
+      value: null,
+      flags: [{ field, value: 0, reason: "suspect_zero" }],
+    };
+  }
+  return { value, flags: [] };
+}
+
+/**
+ * Banks, NBFCs and insurers, judged by Yahoo's industry. Sector alone is too
+ * broad: Yahoo files IEX (an exchange) under "Financial Services", but its
+ * EBITDA, margins and ROCE are meaningful, so only balance-sheet lenders and
+ * insurers count.
+ */
+const FINANCIAL_INDUSTRY =
+  /^banks|credit services|mortgage finance|insurance|financial conglomerates|specialty finance/i;
+
+export function isFinancialIndustry(
+  industry: string | null,
+  sector: string | null,
+): boolean | null {
+  if (industry) return FINANCIAL_INDUSTRY.test(industry);
+  if (sector) return sector === "Financial Services" ? null : false;
+  return null;
 }
 
 /** IST calendar date of a timestamp (NSE dates are exchange-local). */
@@ -219,5 +271,51 @@ export async function fetchHistory(input: string, days = 400): Promise<Bar[]> {
       return bars;
     },
     { source: "yahoo", operation: "chart" },
+  );
+}
+
+/** Pure: map fundamentalsTimeSeries rows to annual statements. */
+export function mapAnnualStatements(rows: Obj[]): AnnualStatement[] {
+  const out: AnnualStatement[] = [];
+  for (const r of rows) {
+    if (!(r.date instanceof Date)) continue;
+    const pretax = num(r.pretaxIncome);
+    const interest = num(r.interestExpense);
+    out.push({
+      periodEnd: r.date.toISOString().slice(0, 10),
+      revenue: num(r.totalRevenue) ?? num(r.operatingRevenue),
+      netIncome: num(r.netIncomeCommonStockholders) ?? num(r.netIncome),
+      // EBIT, or its definition (pre-tax income + interest) when not reported.
+      ebit:
+        num(r.EBIT) ??
+        (pretax !== null && interest !== null ? pretax + interest : null),
+      totalAssets: num(r.totalAssets),
+      currentLiabilities: num(r.currentLiabilities),
+    });
+  }
+  return out;
+}
+
+/** Last ~5 fiscal years of income statement + balance sheet (annual). */
+export async function fetchAnnualFinancials(
+  input: string,
+): Promise<AnnualStatement[]> {
+  const ticker = normalizeTicker(input);
+  return withRetry(
+    async (signal) => {
+      const rows = await yf()
+        .fundamentalsTimeSeries(
+          ticker,
+          {
+            period1: new Date(Date.now() - 6 * 365 * 86_400_000),
+            type: "annual",
+            module: "all",
+          },
+          { fetchOptions: { signal } },
+        )
+        .catch(rethrowNotFound(ticker));
+      return mapAnnualStatements(rows as Obj[]);
+    },
+    { source: "yahoo", operation: "fundamentalsTimeSeries" },
   );
 }

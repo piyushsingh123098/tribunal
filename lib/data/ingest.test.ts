@@ -3,6 +3,7 @@ import type { AdminClient } from "@/lib/db/server";
 import {
   buildSnapshotMetrics,
   ingestTicker,
+  isPostCloseSnapshot,
   missingFields,
   SNAPSHOT_METRIC_FIELDS,
   todayIst,
@@ -15,6 +16,7 @@ vi.mock("./yahoo", async (importOriginal) => ({
   fetchQuote: vi.fn(() => Promise.reject(new Error("offline"))),
   fetchFundamentals: vi.fn(() => Promise.reject(new Error("offline"))),
   fetchHistory: vi.fn(() => Promise.reject(new Error("offline"))),
+  fetchAnnualFinancials: vi.fn(() => Promise.reject(new Error("offline"))),
 }));
 vi.mock("./news", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./news")>()),
@@ -58,7 +60,12 @@ describe("todayIst", () => {
 });
 
 /** Minimal fake Supabase client: today's snapshot exists; every query is logged. */
-function fakeDb(calls: string[]): AdminClient {
+// Snapshot for 2026-12-14 last written at 16:40 IST (post-close) unless overridden.
+const NOW = new Date("2026-12-14T12:00:00Z"); // 17:30 IST
+const POST_CLOSE = "2026-12-14T11:10:00+00:00"; // 16:40 IST
+const INTRADAY = "2026-12-14T08:00:00+00:00"; // 13:30 IST
+
+function fakeDb(calls: string[], updatedAt = POST_CLOSE): AdminClient {
   const query = (table: string) => {
     const q = {
       select: () => q,
@@ -67,7 +74,8 @@ function fakeDb(calls: string[]): AdminClient {
       maybeSingle: () => {
         calls.push(`read ${table}`);
         return Promise.resolve({
-          data: table === "snapshots" ? { id: "x" } : null,
+          data:
+            table === "snapshots" ? { id: "x", updated_at: updatedAt } : null,
           error: null,
         });
       },
@@ -81,11 +89,24 @@ function fakeDb(calls: string[]): AdminClient {
   return { from: query } as unknown as AdminClient;
 }
 
-describe("ingestTicker force flag", () => {
-  it("skips a stock whose snapshot for today exists", async () => {
+describe("isPostCloseSnapshot", () => {
+  it("is fresh only when written after 15:45 IST on its as_of day", () => {
+    expect(isPostCloseSnapshot("2026-12-14", INTRADAY)).toBe(false);
+    expect(isPostCloseSnapshot("2026-12-14", "2026-12-14T10:14:59Z")).toBe(
+      false,
+    ); // 15:44:59 IST
+    expect(isPostCloseSnapshot("2026-12-14", "2026-12-14T10:15:00Z")).toBe(
+      true,
+    ); // 15:45 IST
+    expect(isPostCloseSnapshot("2026-12-14", POST_CLOSE)).toBe(true);
+  });
+});
+
+describe("ingestTicker freshness and force flag", () => {
+  it("skips a stock whose post-close snapshot for today exists", async () => {
     vi.mocked(fetchQuote).mockClear();
     const calls: string[] = [];
-    const r = await ingestTicker("IEX", { db: fakeDb(calls) });
+    const r = await ingestTicker("IEX", { db: fakeDb(calls), now: NOW });
     expect(r).toMatchObject({
       ticker: "IEX.NS",
       status: "ok",
@@ -96,10 +117,21 @@ describe("ingestTicker force flag", () => {
     expect(fetchQuote).not.toHaveBeenCalled();
   });
 
-  it("re-fetches with force: true even though the snapshot exists", async () => {
+  it("re-fetches when today's snapshot is intraday (written before 15:45 IST)", async () => {
+    vi.mocked(fetchQuote).mockClear();
+    const r = await ingestTicker("IEX", { db: fakeDb([], INTRADAY), now: NOW });
+    expect(r.fresh).toBe(false);
+    expect(fetchQuote).toHaveBeenCalledWith("IEX.NS");
+  });
+
+  it("re-fetches with force: true even though a post-close snapshot exists", async () => {
     vi.mocked(fetchQuote).mockClear();
     const calls: string[] = [];
-    const r = await ingestTicker("IEX", { db: fakeDb(calls), force: true });
+    const r = await ingestTicker("IEX", {
+      db: fakeDb(calls),
+      force: true,
+      now: NOW,
+    });
     expect(r.fresh).toBe(false);
     expect(fetchQuote).toHaveBeenCalledWith("IEX.NS");
     // The mocked fetchers fail, so the result is a typed failure, not a skip.

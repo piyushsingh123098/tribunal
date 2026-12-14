@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`toPromptText > matches the snapshot 1`] = `
+exports[`toPromptText > matches the snapshot (non-financial) 1`] = `
 "STOCK: Indian Energy Exchange Limited (IEX.NS)
 SECTOR: Financial Services
 DATA AS OF: 2026-12-14
@@ -17,12 +17,15 @@ FACTS
 [F9] EV/EBITDA: 11.9x (yahoo, 2026-12-14)
 [F10] Dividend yield: 3.6% (yahoo, 2026-12-14)
 [F11] Return on equity (ROE): 38.6% (yahoo, 2026-12-14)
+[F12] ROCE (FY26): 43.1% (computed, FY26)
 [F13] Operating margin: 84.0% (yahoo, 2026-12-14)
 [F14] Net profit margin: 66.6% (yahoo, 2026-12-14)
 [F15] Debt to equity: 0.01x (yahoo, 2026-12-14)
 [F16] Current ratio: 1.94 (yahoo, 2026-12-14)
-[F17] Revenue growth (YoY, latest quarter): +10.7% (yahoo, 2026-12-14)
-[F18] Earnings growth (YoY, latest quarter): +12.2% (yahoo, 2026-12-14)
+[F17] Revenue growth (latest quarter, YoY): +10.7% (yahoo, 2026-12-14)
+[F18] Earnings growth (latest quarter, YoY): +12.2% (yahoo, 2026-12-14)
+[F34] Revenue growth (FY26 vs FY25): +15.3% (computed, FY26)
+[F35] Earnings growth (FY26 vs FY25): +19.2% (computed, FY26)
 [F19] 1-month return: +3.1% (computed, 2026-12-14)
 [F20] 6-month return: -8.4% (computed, 2026-12-14)
 [F21] 1-year return: -22.3% (computed, 2026-12-14)
@@ -34,7 +37,7 @@ FACTS
 
 NEWS
 [N1] 2026-12-11 · Business Standard · IEX shares fall after CERC order
-[N2] 2026-12-10 · Moneycontrol · IEX volumes rise 12% in November
+[N2] 2026-12-10 · Moneycontrol (+2 more) · IEX volumes rise 12% in November
 
-MISSING (no data, do not guess): Return on capital employed (ROCE)"
+MISSING (no data, do not guess): none"
 `;

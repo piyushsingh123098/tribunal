@@ -12,6 +12,7 @@ import { ingestTicker, type IngestResult } from "@/lib/data/ingest";
 import { SHOWCASE_TICKERS } from "@/lib/data/showcase";
 import { getAdminClient } from "@/lib/db/server";
 import { parseIngestArgs } from "./ingest-args";
+import { markdownTable, textTable, writeStepSummary } from "./report";
 
 // Locally read .env.local; in GitHub Actions the env comes from secrets.
 // (Env validation is lazy, so loading here is early enough.)
@@ -38,22 +39,35 @@ async function main() {
     results.push(r);
   }
 
-  console.log("");
-  console.table(
-    results.map((r) => ({
-      ticker: r.ticker,
-      status: r.fresh ? "fresh" : r.status,
-      missing: r.fresh
-        ? "-"
-        : r.missingFields.length
-          ? r.missingFields.join(", ")
-          : "none",
-      "new news": r.fresh ? "-" : r.newsCount,
-    })),
-  );
+  const headers = ["ticker", "status", "missing", "flagged", "new news"];
+  const rows = results.map((r) => [
+    r.ticker,
+    r.fresh ? "fresh" : r.status,
+    r.fresh ? "-" : r.missingFields.length,
+    r.fresh ? "-" : r.flagged.length ? r.flagged.join("; ") : "none",
+    r.fresh ? "-" : r.newsCount,
+  ]);
+  console.log(`\n${textTable(headers, rows)}`);
+  const details = results.filter((r) => !r.fresh && r.missingFields.length);
+  if (details.length) {
+    console.log("\nMissing fields:");
+    for (const r of details)
+      console.log(`  ${r.ticker}: ${r.missingFields.join(", ")}`);
+  }
 
   const failed = results.filter((r) => r.status === "failed").length;
-  console.log(`\n${results.length - failed}/${results.length} succeeded.`);
+  const verdict = `${results.length - failed}/${results.length} succeeded.`;
+  console.log(`\n${verdict}`);
+  writeStepSummary(
+    [
+      `## Ingest${values.force ? " (forced)" : ""}`,
+      markdownTable(headers, rows),
+      verdict,
+      ...details.map(
+        (r) => `- **${r.ticker}** missing: ${r.missingFields.join(", ")}`,
+      ),
+    ].join("\n\n"),
+  );
   process.exitCode = failed === results.length ? 1 : 0;
 }
 

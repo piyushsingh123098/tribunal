@@ -43,3 +43,6 @@ jobs:
           if [ -n "$INPUT_TICKER" ]; then args+=(--ticker "$INPUT_TICKER"); fi
           if [ "$INPUT_FORCE" = "true" ]; then args+=(--force); fi
           pnpm ingest "${args[@]}"
+      - name: Coverage
+        if: always()
+        run: pnpm coverage

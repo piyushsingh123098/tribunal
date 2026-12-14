@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { istDate, mapChartQuotes, mapFundamentals, mapQuote } from "./yahoo";
+import {
+  isFinancialIndustry,
+  istDate,
+  mapAnnualStatements,
+  mapChartQuotes,
+  mapFundamentals,
+  mapQuote,
+  suspectZero,
+} from "./yahoo";
 
 // Trimmed real responses for IEX.NS (2026-12-14).
 const quote = {
@@ -100,5 +108,83 @@ describe("mapChartQuotes", () => {
   it("istDate rolls over at IST midnight", () => {
     expect(istDate(new Date("2026-12-13T18:29:00Z"))).toBe("2026-12-13");
     expect(istDate(new Date("2026-12-13T18:31:00Z"))).toBe("2026-12-14");
+  });
+});
+
+describe("zeros audit rules", () => {
+  it("nulls INFY's placeholder 0 earnings growth when earningsQuarterlyGrowth disagrees", () => {
+    const f = mapFundamentals({
+      financialData: { earningsGrowth: 0 },
+      defaultKeyStatistics: { earningsQuarterlyGrowth: -0.026 },
+    });
+    expect(f.earningsGrowthYoy).toBeNull();
+    expect(f.qualityFlags).toEqual([
+      { field: "earnings_growth_yoy", value: 0, reason: "suspect_zero" },
+    ]);
+  });
+
+  it("keeps a real zero (DMART pays no dividend) and an uncontradicted zero", () => {
+    expect(
+      mapFundamentals({ summaryDetail: { dividendYield: 0 } }).dividendYield,
+    ).toBe(0);
+    expect(suspectZero("x", 0, null)).toEqual({ value: 0, flags: [] });
+    expect(suspectZero("x", 0, 0)).toEqual({ value: 0, flags: [] });
+  });
+});
+
+describe("isFinancialIndustry", () => {
+  it.each([
+    ["Banks - Regional", "Financial Services", true],
+    ["Banks—Diversified", "Financial Services", true],
+    ["Credit Services", "Financial Services", true],
+    ["Insurance - Life", "Financial Services", true],
+    ["Capital Markets", "Financial Services", false], // IEX: an exchange, normal P&L
+    ["Information Technology Services", "Technology", false],
+    [null, "Technology", false],
+    [null, "Financial Services", null],
+    [null, null, null],
+  ] as const)("%s / %s → %s", (industry, sector, expected) => {
+    expect(isFinancialIndustry(industry, sector)).toBe(expected);
+  });
+});
+
+describe("mapAnnualStatements", () => {
+  it("maps Yahoo rows and derives EBIT from pre-tax income + interest when missing", () => {
+    const rows = mapAnnualStatements([
+      {
+        date: new Date("2026-03-31T00:00:00Z"),
+        operatingRevenue: 100,
+        netIncome: 10,
+        EBIT: 15,
+        totalAssets: 200,
+        currentLiabilities: 50,
+      },
+      {
+        date: new Date("2025-03-31T00:00:00Z"),
+        totalRevenue: 90,
+        netIncomeCommonStockholders: 9,
+        pretaxIncome: 12,
+        interestExpense: 2,
+      },
+      { date: "not a date" },
+    ]);
+    expect(rows).toEqual([
+      {
+        periodEnd: "2026-03-31",
+        revenue: 100,
+        netIncome: 10,
+        ebit: 15,
+        totalAssets: 200,
+        currentLiabilities: 50,
+      },
+      {
+        periodEnd: "2025-03-31",
+        revenue: 90,
+        netIncome: 9,
+        ebit: 14,
+        totalAssets: null,
+        currentLiabilities: null,
+      },
+    ]);
   });
 });

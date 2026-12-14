@@ -1,15 +1,22 @@
 import type { AdminClient } from "@/lib/db/server";
 import type { Database } from "@/lib/db/types";
+import { isBankMetricsStale, type BankMetricField } from "./banks";
+import type { QualityFlag, QualityReason } from "./bounds";
 import { TickerNotFoundError } from "./errors";
-import type { SnapshotMetricField } from "./ingest";
+import {
+  NOT_APPLICABLE_FOR_FINANCIALS,
+  type SnapshotMetricField,
+} from "./ingest";
 import { normalizeTicker } from "./ticker";
 import { istDate } from "./yahoo";
 
 type StockRow = Database["public"]["Tables"]["stocks"]["Row"];
 type SnapshotRow = Database["public"]["Tables"]["snapshots"]["Row"];
 type NewsRow = Database["public"]["Tables"]["news"]["Row"];
+type BankRow = Database["public"]["Tables"]["bank_metrics"]["Row"];
 
 export type FactUnit = "INR" | "%" | "x" | "ratio" | "days";
+export type FactSource = "yahoo" | "computed" | "company filing";
 
 export type Fact = {
   id: string; // "F5" — fixed per metric, see FACT_DEFS
@@ -18,14 +25,16 @@ export type Fact = {
   value: number;
   unit: FactUnit;
   display: string; // "42.3x" / "18.0%" / "₹1,82,340 Cr"
-  source: "yahoo" | "computed";
-  asOf: string;
+  source: FactSource;
+  asOf: string; // snapshot date, fiscal year ("FY26") or filing period ("Q2 FY27")
 };
 
 export type NewsItem = {
   id: string;
   headline: string;
   source: string;
+  /** How many outlets carried the same story (near-duplicates collapsed). */
+  sourcesCount: number;
   date: string;
   url: string;
 };
@@ -35,40 +44,61 @@ export type DataPack = {
   name: string;
   sector: string | null;
   asOf: string; // snapshot date
+  notes: string[]; // context the agents must read first
   facts: Fact[]; // present facts only, in FACT_DEFS order
   news: NewsItem[]; // N1..Nn, newest first, max 15
-  missing: string[]; // labels of facts that were null
+  missing: string[]; // labels of facts that are null or were rejected (with reason)
 };
 
-type Format = "price" | "crore" | "pct" | "signedPct" | "x1" | "x2" | "ratio";
+type Format =
+  | "price"
+  | "crore"
+  | "pct"
+  | "signedPct"
+  | "x1"
+  | "x2"
+  | "ratio"
+  | "pct2"
+  | "signedPct2";
+
+type Group =
+  | "Price"
+  | "Valuation"
+  | "Quality"
+  | "Balance sheet"
+  | "Banking"
+  | "Growth"
+  | "Technical";
+
+type LabelCtx = { fiscalYear: string | null };
 
 type FactDef = {
   id: string;
-  field: SnapshotMetricField;
-  label: string;
+  label: string | ((ctx: LabelCtx) => string);
   unit: FactUnit;
   format: Format;
-  source: Fact["source"];
-  group:
-    | "Price"
-    | "Valuation"
-    | "Quality"
-    | "Balance sheet"
-    | "Growth"
-    | "Technical";
-};
+  source: FactSource;
+  group: Group;
+} & (
+  | { from: "snapshot"; field: SnapshotMetricField; asOf?: "fiscal_year" }
+  | { from: "bank"; field: BankMetricField }
+);
+
+const prevFy = (fy: string) =>
+  `FY${String(Number(fy.slice(2)) - 1).padStart(2, "0")}`;
 
 /**
- * The fixed fact catalogue, grouped Price → Valuation → Quality → Balance
- * sheet → Growth → Technical. IDs never change and are never reused: a metric
- * keeps its ID for every stock even when others are missing (F7 is always
- * P/E). Missing facts leave a gap in the numbering and are listed in
- * `missing`. Append new metrics at the end with the next free ID.
+ * The fixed fact catalogue, in display order: Price → Valuation → Quality →
+ * Balance sheet → Banking → Growth → Technical. IDs never change and are never
+ * reused: a metric keeps its ID for every stock (F7 is always P/E). New
+ * metrics take the next free ID (F27, F28, ...) and are placed in their group,
+ * so IDs are not sequential in display order. Absent facts leave gaps.
  */
 export const FACT_DEFS: readonly FactDef[] = [
   // Price
   {
     id: "F1",
+    from: "snapshot",
     field: "price",
     label: "Price",
     unit: "INR",
@@ -78,6 +108,7 @@ export const FACT_DEFS: readonly FactDef[] = [
   },
   {
     id: "F2",
+    from: "snapshot",
     field: "prev_close",
     label: "Previous close",
     unit: "INR",
@@ -87,6 +118,7 @@ export const FACT_DEFS: readonly FactDef[] = [
   },
   {
     id: "F3",
+    from: "snapshot",
     field: "day_change_pct",
     label: "Day change",
     unit: "%",
@@ -96,6 +128,7 @@ export const FACT_DEFS: readonly FactDef[] = [
   },
   {
     id: "F4",
+    from: "snapshot",
     field: "week52_high",
     label: "52-week high",
     unit: "INR",
@@ -105,6 +138,7 @@ export const FACT_DEFS: readonly FactDef[] = [
   },
   {
     id: "F5",
+    from: "snapshot",
     field: "week52_low",
     label: "52-week low",
     unit: "INR",
@@ -114,6 +148,7 @@ export const FACT_DEFS: readonly FactDef[] = [
   },
   {
     id: "F6",
+    from: "snapshot",
     field: "market_cap",
     label: "Market cap",
     unit: "INR",
@@ -124,6 +159,7 @@ export const FACT_DEFS: readonly FactDef[] = [
   // Valuation
   {
     id: "F7",
+    from: "snapshot",
     field: "pe",
     label: "P/E ratio (trailing)",
     unit: "x",
@@ -133,6 +169,7 @@ export const FACT_DEFS: readonly FactDef[] = [
   },
   {
     id: "F8",
+    from: "snapshot",
     field: "pb",
     label: "P/B ratio",
     unit: "x",
@@ -142,6 +179,7 @@ export const FACT_DEFS: readonly FactDef[] = [
   },
   {
     id: "F9",
+    from: "snapshot",
     field: "ev_ebitda",
     label: "EV/EBITDA",
     unit: "x",
@@ -151,6 +189,7 @@ export const FACT_DEFS: readonly FactDef[] = [
   },
   {
     id: "F10",
+    from: "snapshot",
     field: "dividend_yield",
     label: "Dividend yield",
     unit: "%",
@@ -161,6 +200,7 @@ export const FACT_DEFS: readonly FactDef[] = [
   // Quality
   {
     id: "F11",
+    from: "snapshot",
     field: "roe",
     label: "Return on equity (ROE)",
     unit: "%",
@@ -170,15 +210,19 @@ export const FACT_DEFS: readonly FactDef[] = [
   },
   {
     id: "F12",
+    from: "snapshot",
     field: "roce",
-    label: "Return on capital employed (ROCE)",
+    asOf: "fiscal_year",
+    label: ({ fiscalYear }) =>
+      fiscalYear ? `ROCE (${fiscalYear})` : "Return on capital employed (ROCE)",
     unit: "%",
     format: "pct",
-    source: "yahoo",
+    source: "computed",
     group: "Quality",
   },
   {
     id: "F13",
+    from: "snapshot",
     field: "operating_margin",
     label: "Operating margin",
     unit: "%",
@@ -188,6 +232,7 @@ export const FACT_DEFS: readonly FactDef[] = [
   },
   {
     id: "F14",
+    from: "snapshot",
     field: "net_margin",
     label: "Net profit margin",
     unit: "%",
@@ -198,6 +243,7 @@ export const FACT_DEFS: readonly FactDef[] = [
   // Balance sheet
   {
     id: "F15",
+    from: "snapshot",
     field: "debt_to_equity",
     label: "Debt to equity",
     unit: "x",
@@ -207,6 +253,7 @@ export const FACT_DEFS: readonly FactDef[] = [
   },
   {
     id: "F16",
+    from: "snapshot",
     field: "current_ratio",
     label: "Current ratio",
     unit: "ratio",
@@ -214,11 +261,83 @@ export const FACT_DEFS: readonly FactDef[] = [
     source: "yahoo",
     group: "Balance sheet",
   },
+  // Banking (financial companies only; curated from company filings)
+  {
+    id: "F27",
+    from: "bank",
+    field: "gross_npa_pct",
+    label: "Gross NPA",
+    unit: "%",
+    format: "pct2",
+    source: "company filing",
+    group: "Banking",
+  },
+  {
+    id: "F28",
+    from: "bank",
+    field: "net_npa_pct",
+    label: "Net NPA",
+    unit: "%",
+    format: "pct2",
+    source: "company filing",
+    group: "Banking",
+  },
+  {
+    id: "F29",
+    from: "bank",
+    field: "nim_pct",
+    label: "Net interest margin (NIM)",
+    unit: "%",
+    format: "pct2",
+    source: "company filing",
+    group: "Banking",
+  },
+  {
+    id: "F30",
+    from: "bank",
+    field: "casa_ratio_pct",
+    label: "CASA ratio",
+    unit: "%",
+    format: "pct2",
+    source: "company filing",
+    group: "Banking",
+  },
+  {
+    id: "F31",
+    from: "bank",
+    field: "capital_adequacy_pct",
+    label: "Capital adequacy ratio",
+    unit: "%",
+    format: "pct2",
+    source: "company filing",
+    group: "Banking",
+  },
+  {
+    id: "F32",
+    from: "bank",
+    field: "advances_growth_yoy_pct",
+    label: "Advances growth (YoY)",
+    unit: "%",
+    format: "signedPct2",
+    source: "company filing",
+    group: "Banking",
+  },
+  {
+    id: "F33",
+    from: "bank",
+    field: "deposits_growth_yoy_pct",
+    label: "Deposits growth (YoY)",
+    unit: "%",
+    format: "signedPct2",
+    source: "company filing",
+    group: "Banking",
+  },
   // Growth
   {
     id: "F17",
+    from: "snapshot",
     field: "revenue_growth_yoy",
-    label: "Revenue growth (YoY, latest quarter)",
+    label: "Revenue growth (latest quarter, YoY)",
     unit: "%",
     format: "signedPct",
     source: "yahoo",
@@ -226,16 +345,46 @@ export const FACT_DEFS: readonly FactDef[] = [
   },
   {
     id: "F18",
+    from: "snapshot",
     field: "earnings_growth_yoy",
-    label: "Earnings growth (YoY, latest quarter)",
+    label: "Earnings growth (latest quarter, YoY)",
     unit: "%",
     format: "signedPct",
     source: "yahoo",
     group: "Growth",
   },
+  {
+    id: "F34",
+    from: "snapshot",
+    field: "revenue_growth_annual",
+    asOf: "fiscal_year",
+    label: ({ fiscalYear }) =>
+      fiscalYear
+        ? `Revenue growth (${fiscalYear} vs ${prevFy(fiscalYear)})`
+        : "Revenue growth (latest fiscal year)",
+    unit: "%",
+    format: "signedPct",
+    source: "computed",
+    group: "Growth",
+  },
+  {
+    id: "F35",
+    from: "snapshot",
+    field: "earnings_growth_annual",
+    asOf: "fiscal_year",
+    label: ({ fiscalYear }) =>
+      fiscalYear
+        ? `Earnings growth (${fiscalYear} vs ${prevFy(fiscalYear)})`
+        : "Earnings growth (latest fiscal year)",
+    unit: "%",
+    format: "signedPct",
+    source: "computed",
+    group: "Growth",
+  },
   // Technical
   {
     id: "F19",
+    from: "snapshot",
     field: "return_1m",
     label: "1-month return",
     unit: "%",
@@ -245,6 +394,7 @@ export const FACT_DEFS: readonly FactDef[] = [
   },
   {
     id: "F20",
+    from: "snapshot",
     field: "return_6m",
     label: "6-month return",
     unit: "%",
@@ -254,6 +404,7 @@ export const FACT_DEFS: readonly FactDef[] = [
   },
   {
     id: "F21",
+    from: "snapshot",
     field: "return_1y",
     label: "1-year return",
     unit: "%",
@@ -263,6 +414,7 @@ export const FACT_DEFS: readonly FactDef[] = [
   },
   {
     id: "F22",
+    from: "snapshot",
     field: "dma_50",
     label: "50-day moving average",
     unit: "INR",
@@ -272,6 +424,7 @@ export const FACT_DEFS: readonly FactDef[] = [
   },
   {
     id: "F23",
+    from: "snapshot",
     field: "dma_200",
     label: "200-day moving average",
     unit: "INR",
@@ -281,6 +434,7 @@ export const FACT_DEFS: readonly FactDef[] = [
   },
   {
     id: "F24",
+    from: "snapshot",
     field: "volatility_1y",
     label: "Volatility (1Y, annualised)",
     unit: "%",
@@ -290,6 +444,7 @@ export const FACT_DEFS: readonly FactDef[] = [
   },
   {
     id: "F25",
+    from: "snapshot",
     field: "max_drawdown_1y",
     label: "Max drawdown (1Y)",
     unit: "%",
@@ -299,6 +454,7 @@ export const FACT_DEFS: readonly FactDef[] = [
   },
   {
     id: "F26",
+    from: "snapshot",
     field: "pos_in_52w_range",
     label: "Position in 52-week range (0 = low, 1 = high)",
     unit: "ratio",
@@ -309,6 +465,13 @@ export const FACT_DEFS: readonly FactDef[] = [
 ];
 
 export const MAX_PACK_NEWS = 15;
+
+export const NOTE_BANK_METRICS_UNAVAILABLE =
+  "Financial company: bank-specific metrics (NPA, NIM, CASA, capital adequacy) are unavailable. Treat balance-sheet analysis as limited.";
+export const noteBankMetricsSourced = (period: string) =>
+  `Bank metrics sourced from the company's quarterly filing (${period}).`;
+export const noteBankMetricsStale = (period: string) =>
+  `Bank metrics are stale (${period}); newer results may be available.`;
 
 // ---------------------------------------------------------------- formatting
 
@@ -325,6 +488,7 @@ export function formatCrore(rupees: number): string {
 }
 
 export function formatValue(v: number, format: Format): string {
+  const sign = v > 0 ? "+" : "";
   switch (format) {
     case "price":
       return `₹${inr(v, 2)}`;
@@ -333,7 +497,11 @@ export function formatValue(v: number, format: Format): string {
     case "pct":
       return `${(v * 100).toFixed(1)}%`;
     case "signedPct":
-      return `${v > 0 ? "+" : ""}${(v * 100).toFixed(1)}%`;
+      return `${sign}${(v * 100).toFixed(1)}%`;
+    case "pct2":
+      return `${(v * 100).toFixed(2)}%`;
+    case "signedPct2":
+      return `${sign}${(v * 100).toFixed(2)}%`;
     case "x1":
       return `${v.toFixed(1)}x`;
     case "x2":
@@ -343,31 +511,124 @@ export function formatValue(v: number, format: Format): string {
   }
 }
 
+// ---------------------------------------------------------------- classification
+
+export type FactStatus =
+  "present" | "missing" | "implausible" | "not_applicable";
+
+export type ClassifiedFact = {
+  def: FactDef;
+  label: string;
+  status: FactStatus;
+  /** Why it is missing, when known (quality flag reason). */
+  reason?: QualityReason;
+  fact?: Fact;
+};
+
+type PackStock = Pick<StockRow, "ticker" | "name" | "sector" | "is_financial">;
+type PackSnapshot = Pick<
+  SnapshotRow,
+  "as_of" | "fiscal_year" | "quality_flags" | SnapshotMetricField
+>;
+type PackBank = Pick<BankRow, "period" | "period_end" | BankMetricField>;
+
+const REASON_TEXT: Record<QualityReason, string> = {
+  out_of_range: "implausible source value, excluded",
+  suspect_zero: "implausible source value, excluded",
+  base_year_loss: "prior year was a loss; growth % not meaningful",
+  base_near_zero: "prior-year earnings near zero; growth % not meaningful",
+};
+
+function parseFlags(raw: unknown): QualityFlag[] {
+  return Array.isArray(raw) ? (raw as QualityFlag[]) : [];
+}
+
+/** Pure: status of every catalogue fact for one stock. Used by the pack and the coverage report. */
+export function classifyFacts(
+  stock: PackStock,
+  snapshot: PackSnapshot,
+  bank: PackBank | null,
+): ClassifiedFact[] {
+  const flags = parseFlags(snapshot.quality_flags);
+  const ctx: LabelCtx = { fiscalYear: snapshot.fiscal_year };
+  return FACT_DEFS.map((def): ClassifiedFact => {
+    const label = typeof def.label === "function" ? def.label(ctx) : def.label;
+    const notApplicable =
+      def.from === "bank"
+        ? !stock.is_financial
+        : stock.is_financial &&
+          NOT_APPLICABLE_FOR_FINANCIALS.includes(def.field);
+    if (notApplicable) return { def, label, status: "not_applicable" };
+
+    const value =
+      def.from === "bank"
+        ? bank
+          ? bank[def.field]
+          : null
+        : snapshot[def.field];
+    if (value === null || !Number.isFinite(value)) {
+      const flag = flags.find((f) => f.field === def.field);
+      const implausible =
+        flag?.reason === "out_of_range" || flag?.reason === "suspect_zero";
+      return {
+        def,
+        label,
+        status: implausible ? "implausible" : "missing",
+        reason: flag?.reason,
+      };
+    }
+
+    const isBank = def.from === "bank";
+    const asOf = isBank
+      ? bank!.period
+      : def.asOf === "fiscal_year" && snapshot.fiscal_year
+        ? snapshot.fiscal_year
+        : snapshot.as_of;
+    const v = isBank ? value / 100 : value; // filings store 1.33 for 1.33%
+    return {
+      def,
+      label,
+      status: "present",
+      fact: {
+        id: def.id,
+        label,
+        value: v,
+        unit: def.unit,
+        display: formatValue(v, def.format),
+        source: def.source,
+        asOf,
+      },
+    };
+  });
+}
+
 // ---------------------------------------------------------------- assembly
 
 /** Pure: build the pack from DB rows. */
 export function assembleDataPack(
-  stock: Pick<StockRow, "ticker" | "name" | "sector">,
-  snapshot: Pick<SnapshotRow, "as_of" | SnapshotMetricField>,
-  news: Pick<NewsRow, "headline" | "source" | "url" | "published_at">[],
+  stock: PackStock,
+  snapshot: PackSnapshot,
+  news: (Pick<NewsRow, "headline" | "source" | "url" | "published_at"> & {
+    sources_count?: number;
+  })[],
+  bank: PackBank | null = null,
 ): DataPack {
-  const facts: Fact[] = [];
-  const missing: string[] = [];
-  for (const def of FACT_DEFS) {
-    const value = snapshot[def.field];
-    if (value === null || !Number.isFinite(value)) {
-      missing.push(def.label);
-      continue;
+  const classified = classifyFacts(stock, snapshot, bank);
+  const facts = classified.flatMap((c) => (c.fact ? [c.fact] : []));
+  const missing = classified
+    .filter((c) => c.status === "missing" || c.status === "implausible")
+    // With no curated bank data at all, the note explains the whole Banking gap.
+    .filter((c) => !(c.def.group === "Banking" && !bank))
+    .map((c) => (c.reason ? `${c.label} (${REASON_TEXT[c.reason]})` : c.label));
+
+  const notes: string[] = [];
+  if (stock.is_financial) {
+    if (!bank) notes.push(NOTE_BANK_METRICS_UNAVAILABLE);
+    else {
+      notes.push(noteBankMetricsSourced(bank.period));
+      if (isBankMetricsStale(bank.period_end, snapshot.as_of))
+        notes.push(noteBankMetricsStale(bank.period));
     }
-    facts.push({
-      id: def.id,
-      label: def.label,
-      value,
-      unit: def.unit,
-      display: formatValue(value, def.format),
-      source: def.source,
-      asOf: snapshot.as_of,
-    });
   }
 
   const newsItems: NewsItem[] = [...news]
@@ -377,6 +638,7 @@ export function assembleDataPack(
       id: `N${i + 1}`,
       headline: n.headline,
       source: n.source,
+      sourcesCount: n.sources_count ?? 1,
       date: istDate(new Date(n.published_at)),
       url: n.url,
     }));
@@ -386,22 +648,19 @@ export function assembleDataPack(
     name: stock.name,
     sector: stock.sector,
     asOf: snapshot.as_of,
+    notes,
     facts,
     news: newsItems,
     missing,
   };
 }
 
-/** Read the latest snapshot + news from the DB (never calls external APIs). */
-export async function buildDataPack(
-  input: string,
-  db: AdminClient,
-): Promise<DataPack> {
-  const ticker = normalizeTicker(input);
-  const [stock, snapshot, news] = await Promise.all([
+/** Rows the pack is built from (DB only; never calls external APIs). */
+export async function loadPackRows(ticker: string, db: AdminClient) {
+  const [stock, snapshot, news, bank] = await Promise.all([
     db
       .from("stocks")
-      .select("ticker, name, sector")
+      .select("ticker, name, sector, is_financial")
       .eq("ticker", ticker)
       .maybeSingle(),
     db
@@ -413,16 +672,36 @@ export async function buildDataPack(
       .maybeSingle(),
     db
       .from("news")
-      .select("headline, source, url, published_at")
+      .select("headline, source, url, published_at, sources_count")
       .eq("ticker", ticker)
       .order("published_at", { ascending: false })
       .limit(MAX_PACK_NEWS),
+    db
+      .from("bank_metrics")
+      .select("*")
+      .eq("ticker", ticker)
+      .order("period_end", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ]);
-  for (const r of [stock, snapshot, news])
+  for (const r of [stock, snapshot, news, bank])
     if (r.error) throw new Error(`db: ${r.error.message}`);
   if (!stock.data || !snapshot.data)
     throw new TickerNotFoundError(ticker, "db");
-  return assembleDataPack(stock.data, snapshot.data, news.data ?? []);
+  return {
+    stock: stock.data,
+    snapshot: snapshot.data,
+    news: news.data ?? [],
+    bank: bank.data,
+  };
+}
+
+export async function buildDataPack(
+  input: string,
+  db: AdminClient,
+): Promise<DataPack> {
+  const rows = await loadPackRows(normalizeTicker(input), db);
+  return assembleDataPack(rows.stock, rows.snapshot, rows.news, rows.bank);
 }
 
 /** Compact plain text for LLM prompts. Every line carries its citation ID. */
@@ -431,6 +710,9 @@ export function toPromptText(pack: DataPack): string {
     `STOCK: ${pack.name} (${pack.ticker})`,
     `SECTOR: ${pack.sector ?? "unknown"}`,
     `DATA AS OF: ${pack.asOf}`,
+    ...(pack.notes.length
+      ? ["", "NOTES", ...pack.notes.map((n) => `- ${n}`)]
+      : []),
     "",
     "FACTS",
     ...pack.facts.map(
@@ -439,9 +721,11 @@ export function toPromptText(pack: DataPack): string {
     "",
     "NEWS",
     ...(pack.news.length
-      ? pack.news.map(
-          (n) => `[${n.id}] ${n.date} · ${n.source} · ${n.headline}`,
-        )
+      ? pack.news.map((n) => {
+          const more =
+            n.sourcesCount > 1 ? ` (+${n.sourcesCount - 1} more)` : "";
+          return `[${n.id}] ${n.date} · ${n.source}${more} · ${n.headline}`;
+        })
       : ["(no recent news)"]),
     "",
     `MISSING (no data, do not guess): ${pack.missing.length ? pack.missing.join("; ") : "none"}`,

@@ -1,0 +1,30 @@
+[
+  {
+    "ticker": "HDFCBANK.NS",
+    "period": "",
+    "period_end": "",
+    "gross_npa_pct": null,
+    "net_npa_pct": null,
+    "nim_pct": null,
+    "casa_ratio_pct": null,
+    "capital_adequacy_pct": null,
+    "advances_growth_yoy_pct": null,
+    "deposits_growth_yoy_pct": null,
+    "source_url": "",
+    "notes": ""
+  },
+  {
+    "ticker": "ICICIBANK.NS",
+    "period": "",
+    "period_end": "",
+    "gross_npa_pct": null,
+    "net_npa_pct": null,
+    "nim_pct": null,
+    "casa_ratio_pct": null,
+    "capital_adequacy_pct": null,
+    "advances_growth_yoy_pct": null,
+    "deposits_growth_yoy_pct": null,
+    "source_url": "",
+    "notes": ""
+  }
+]

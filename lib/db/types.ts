@@ -60,6 +60,66 @@ export type Database = {
           },
         ]
       }
+      bank_metrics: {
+        Row: {
+          advances_growth_yoy_pct: number | null
+          capital_adequacy_pct: number | null
+          casa_ratio_pct: number | null
+          deposits_growth_yoy_pct: number | null
+          gross_npa_pct: number | null
+          id: string
+          imported_at: string
+          net_npa_pct: number | null
+          nim_pct: number | null
+          notes: string
+          period: string
+          period_end: string
+          source_url: string
+          ticker: string
+        }
+        ComputedFields: never
+        Insert: {
+          advances_growth_yoy_pct?: number | null
+          capital_adequacy_pct?: number | null
+          casa_ratio_pct?: number | null
+          deposits_growth_yoy_pct?: number | null
+          gross_npa_pct?: number | null
+          id?: string
+          imported_at?: string
+          net_npa_pct?: number | null
+          nim_pct?: number | null
+          notes?: string
+          period: string
+          period_end: string
+          source_url: string
+          ticker: string
+        }
+        Update: {
+          advances_growth_yoy_pct?: number | null
+          capital_adequacy_pct?: number | null
+          casa_ratio_pct?: number | null
+          deposits_growth_yoy_pct?: number | null
+          gross_npa_pct?: number | null
+          id?: string
+          imported_at?: string
+          net_npa_pct?: number | null
+          nim_pct?: number | null
+          notes?: string
+          period?: string
+          period_end?: string
+          source_url?: string
+          ticker?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bank_metrics_ticker_fkey"
+            columns: ["ticker"]
+            isOneToOne: false
+            referencedRelation: "stocks"
+            referencedColumns: ["ticker"]
+          },
+        ]
+      }
       news: {
         Row: {
           fetched_at: string
@@ -67,6 +127,7 @@ export type Database = {
           id: string
           published_at: string
           source: string
+          sources_count: number
           ticker: string
           title_hash: string
           url: string
@@ -78,6 +139,7 @@ export type Database = {
           id?: string
           published_at: string
           source: string
+          sources_count?: number
           ticker: string
           title_hash: string
           url: string
@@ -88,6 +150,7 @@ export type Database = {
           id?: string
           published_at?: string
           source?: string
+          sources_count?: number
           ticker?: string
           title_hash?: string
           url?: string
@@ -157,8 +220,10 @@ export type Database = {
           dividend_yield: number | null
           dma_200: number | null
           dma_50: number | null
+          earnings_growth_annual: number | null
           earnings_growth_yoy: number | null
           ev_ebitda: number | null
+          fiscal_year: string | null
           id: string
           market_cap: number | null
           max_drawdown_1y: number | null
@@ -169,10 +234,12 @@ export type Database = {
           pos_in_52w_range: number | null
           prev_close: number | null
           price: number | null
+          quality_flags: NonNullable<Json>
           raw: Json | null
           return_1m: number | null
           return_1y: number | null
           return_6m: number | null
+          revenue_growth_annual: number | null
           revenue_growth_yoy: number | null
           roce: number | null
           roe: number | null
@@ -192,8 +259,10 @@ export type Database = {
           dividend_yield?: number | null
           dma_200?: number | null
           dma_50?: number | null
+          earnings_growth_annual?: number | null
           earnings_growth_yoy?: number | null
           ev_ebitda?: number | null
+          fiscal_year?: string | null
           id?: string
           market_cap?: number | null
           max_drawdown_1y?: number | null
@@ -204,10 +273,12 @@ export type Database = {
           pos_in_52w_range?: number | null
           prev_close?: number | null
           price?: number | null
+          quality_flags?: NonNullable<Json>
           raw?: Json | null
           return_1m?: number | null
           return_1y?: number | null
           return_6m?: number | null
+          revenue_growth_annual?: number | null
           revenue_growth_yoy?: number | null
           roce?: number | null
           roe?: number | null
@@ -226,8 +297,10 @@ export type Database = {
           dividend_yield?: number | null
           dma_200?: number | null
           dma_50?: number | null
+          earnings_growth_annual?: number | null
           earnings_growth_yoy?: number | null
           ev_ebitda?: number | null
+          fiscal_year?: string | null
           id?: string
           market_cap?: number | null
           max_drawdown_1y?: number | null
@@ -238,10 +311,12 @@ export type Database = {
           pos_in_52w_range?: number | null
           prev_close?: number | null
           price?: number | null
+          quality_flags?: NonNullable<Json>
           raw?: Json | null
           return_1m?: number | null
           return_1y?: number | null
           return_6m?: number | null
+          revenue_growth_annual?: number | null
           revenue_growth_yoy?: number | null
           roce?: number | null
           roe?: number | null
@@ -265,6 +340,7 @@ export type Database = {
         Row: {
           created_at: string
           industry: string | null
+          is_financial: boolean
           is_showcase: boolean
           name: string
           sector: string | null
@@ -276,6 +352,7 @@ export type Database = {
         Insert: {
           created_at?: string
           industry?: string | null
+          is_financial?: boolean
           is_showcase?: boolean
           name: string
           sector?: string | null
@@ -286,6 +363,7 @@ export type Database = {
         Update: {
           created_at?: string
           industry?: string | null
+          is_financial?: boolean
           is_showcase?: boolean
           name?: string
           sector?: string | null

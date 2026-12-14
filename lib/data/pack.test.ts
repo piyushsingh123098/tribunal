@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { SnapshotMetrics } from "./ingest";
 import {
   assembleDataPack,
+  classifyFacts,
   FACT_DEFS,
   formatCrore,
   formatValue,
+  NOTE_BANK_METRICS_UNAVAILABLE,
   toPromptText,
 } from "./pack";
 
@@ -20,13 +22,15 @@ const metrics: SnapshotMetrics = {
   ev_ebitda: 11.915,
   dividend_yield: 0.0362,
   roe: 0.38613,
-  roce: null,
+  roce: 0.4312,
   operating_margin: 0.83988,
   net_margin: 0.66585,
   debt_to_equity: 0.00599,
   current_ratio: 1.938,
   revenue_growth_yoy: 0.107,
   earnings_growth_yoy: 0.122,
+  revenue_growth_annual: 0.1534,
+  earnings_growth_annual: 0.1921,
   return_1m: 0.0312,
   return_6m: -0.0841,
   return_1y: -0.2229,
@@ -37,28 +41,52 @@ const metrics: SnapshotMetrics = {
   pos_in_52w_range: 0.1557,
 };
 
-const pack = assembleDataPack(
+const iex = {
+  ticker: "IEX.NS",
+  name: "Indian Energy Exchange Limited",
+  sector: "Financial Services",
+  is_financial: false,
+};
+const snap = {
+  as_of: "2026-12-14",
+  fiscal_year: "FY26",
+  quality_flags: [],
+  ...metrics,
+};
+const news = [
   {
-    ticker: "IEX.NS",
-    name: "Indian Energy Exchange Limited",
-    sector: "Financial Services",
+    headline: "IEX volumes rise 12% in November",
+    source: "Moneycontrol",
+    url: "https://x/1",
+    published_at: "2026-12-10T06:30:00Z",
+    sources_count: 3,
   },
-  { as_of: "2026-12-14", ...metrics },
-  [
-    {
-      headline: "IEX volumes rise 12% in November",
-      source: "Moneycontrol",
-      url: "https://x/1",
-      published_at: "2026-12-10T06:30:00Z",
-    },
-    {
-      headline: "IEX shares fall after CERC order",
-      source: "Business Standard",
-      url: "https://x/2",
-      published_at: "2026-12-11T04:15:00Z",
-    },
-  ],
-);
+  {
+    headline: "IEX shares fall after CERC order",
+    source: "Business Standard",
+    url: "https://x/2",
+    published_at: "2026-12-11T04:15:00Z",
+  },
+];
+const pack = assembleDataPack(iex, snap, news);
+
+const bank = {
+  ticker: "HDFCBANK.NS",
+  name: "HDFC Bank Limited",
+  sector: "Financial Services",
+  is_financial: true,
+};
+const bankRow = {
+  period: "Q2 FY27",
+  period_end: "2026-09-30",
+  gross_npa_pct: 1.33,
+  net_npa_pct: 0.43,
+  nim_pct: 3.4,
+  casa_ratio_pct: null,
+  capital_adequacy_pct: 19.6,
+  advances_growth_yoy_pct: 9.9,
+  deposits_growth_yoy_pct: -1.5,
+};
 
 describe("formatting", () => {
   it("uses Indian digit grouping for crore", () => {
@@ -72,53 +100,154 @@ describe("formatting", () => {
     expect(formatValue(0.18, "pct")).toBe("18.0%");
     expect(formatValue(0.107, "signedPct")).toBe("+10.7%");
     expect(formatValue(-0.2229, "signedPct")).toBe("-22.3%");
+    expect(formatValue(0.0133, "pct2")).toBe("1.33%");
     expect(formatValue(42.31, "x1")).toBe("42.3x");
     expect(formatValue(0.00599, "x2")).toBe("0.01x");
     expect(formatValue(1.938, "ratio")).toBe("1.94");
   });
 });
 
-describe("assembleDataPack", () => {
-  it("keeps fixed IDs and lists missing facts", () => {
-    expect(pack.facts.find((f) => f.label.startsWith("P/E"))?.id).toBe("F7");
-    expect(pack.facts.map((f) => f.id)).not.toContain("F12");
-    expect(pack.facts.find((f) => f.id === "F13")?.label).toBe(
-      "Operating margin",
-    );
-    expect(pack.missing).toEqual(["Return on capital employed (ROCE)"]);
-    expect(pack.facts).toHaveLength(FACT_DEFS.length - 1);
+describe("catalogue", () => {
+  it("has unique, never-reused IDs F1..F35", () => {
+    const ids = FACT_DEFS.map((d) => d.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(
+      [...ids].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1))),
+    ).toEqual(Array.from({ length: 35 }, (_, i) => `F${i + 1}`));
   });
 
-  it("keeps ID order stable regardless of which facts exist", () => {
-    const sparse = assembleDataPack(
-      { ticker: "X.NS", name: "X", sector: null },
-      { as_of: "2026-12-14", ...metrics, price: null, pe: null },
+  it("orders groups Price → Valuation → Quality → Balance sheet → Banking → Growth → Technical", () => {
+    const groups = [...new Set(FACT_DEFS.map((d) => d.group))];
+    expect(groups).toEqual([
+      "Price",
+      "Valuation",
+      "Quality",
+      "Balance sheet",
+      "Banking",
+      "Growth",
+      "Technical",
+    ]);
+  });
+});
+
+describe("assembleDataPack (non-financial)", () => {
+  it("keeps fixed IDs, fiscal-year labels and no banking facts", () => {
+    expect(pack.facts.find((f) => f.label.startsWith("P/E"))?.id).toBe("F7");
+    expect(pack.facts.find((f) => f.id === "F12")).toMatchObject({
+      label: "ROCE (FY26)",
+      asOf: "FY26",
+      source: "computed",
+    });
+    expect(pack.facts.find((f) => f.id === "F34")?.label).toBe(
+      "Revenue growth (FY26 vs FY25)",
+    );
+    expect(pack.facts.find((f) => f.id === "F17")?.label).toBe(
+      "Revenue growth (latest quarter, YoY)",
+    );
+    expect(pack.facts.some((f) => f.source === "company filing")).toBe(false);
+    expect(pack.missing).toEqual([]);
+    expect(pack.notes).toEqual([]);
+  });
+
+  it("lists rejected values as implausible and loss-year growth with its reason", () => {
+    const p = assembleDataPack(
+      iex,
+      {
+        ...snap,
+        ev_ebitda: null,
+        earnings_growth_annual: null,
+        quality_flags: [
+          { field: "ev_ebitda", value: 995, reason: "out_of_range" },
+          {
+            field: "earnings_growth_annual",
+            value: null,
+            reason: "base_year_loss",
+          },
+        ],
+      },
       [],
     );
-    expect(sparse.facts[0]?.id).toBe("F2");
-    expect(sparse.facts.find((f) => f.id === "F8")?.label).toBe("P/B ratio");
-    expect(sparse.missing.slice(0, 2)).toEqual([
-      "Price",
-      "P/E ratio (trailing)",
+    expect(p.facts.map((f) => f.id)).not.toContain("F9");
+    expect(p.missing).toEqual([
+      "EV/EBITDA (implausible source value, excluded)",
+      "Earnings growth (FY26 vs FY25) (prior year was a loss; growth % not meaningful)",
     ]);
   });
 
-  it("numbers news newest first", () => {
-    expect(pack.news.map((n) => [n.id, n.source])).toEqual([
-      ["N1", "Business Standard"],
-      ["N2", "Moneycontrol"],
+  it("numbers news newest first with outlet counts", () => {
+    expect(pack.news.map((n) => [n.id, n.source, n.sourcesCount])).toEqual([
+      ["N1", "Business Standard", 1],
+      ["N2", "Moneycontrol", 3],
+    ]);
+  });
+});
+
+describe("assembleDataPack (financial)", () => {
+  const bankSnap = {
+    ...snap,
+    ev_ebitda: null,
+    debt_to_equity: null,
+    current_ratio: null,
+    roce: null,
+  };
+
+  it("excludes non-bank metrics and notes that bank metrics are unavailable", () => {
+    const p = assembleDataPack(bank, bankSnap, []);
+    const ids = p.facts.map((f) => f.id);
+    for (const id of ["F9", "F12", "F13", "F15", "F16"])
+      expect(ids).not.toContain(id);
+    expect(p.missing).toEqual([]); // n/a metrics are not "missing"; the note covers banking
+    expect(p.notes).toEqual([NOTE_BANK_METRICS_UNAVAILABLE]);
+  });
+
+  it("adds curated banking facts from the company filing", () => {
+    const p = assembleDataPack(bank, bankSnap, [], bankRow);
+    expect(p.facts.find((f) => f.id === "F27")).toEqual({
+      id: "F27",
+      label: "Gross NPA",
+      value: expect.closeTo(0.0133, 12),
+      unit: "%",
+      display: "1.33%",
+      source: "company filing",
+      asOf: "Q2 FY27",
+    });
+    expect(p.facts.find((f) => f.id === "F33")?.display).toBe("-1.50%");
+    expect(p.missing).toEqual(["CASA ratio"]);
+    expect(p.notes).toEqual([
+      "Bank metrics sourced from the company's quarterly filing (Q2 FY27).",
     ]);
   });
 
-  it("IDs are unique and sequential in the catalogue", () => {
-    expect(FACT_DEFS.map((d) => d.id)).toEqual(
-      FACT_DEFS.map((_, i) => `F${i + 1}`),
+  it("warns when bank metrics are more than 6 months old", () => {
+    const p = assembleDataPack(
+      bank,
+      { ...bankSnap, as_of: "2027-04-15" },
+      [],
+      bankRow,
     );
+    expect(p.notes).toContain(
+      "Bank metrics are stale (Q2 FY27); newer results may be available.",
+    );
+  });
+
+  it("classifies every fact for the coverage report", () => {
+    const statuses = classifyFacts(bank, bankSnap, null).map((c) => c.status);
+    expect(statuses.filter((s) => s === "not_applicable")).toHaveLength(5);
+    expect(statuses.filter((s) => s === "missing")).toHaveLength(7); // banking, no filing data
   });
 });
 
 describe("toPromptText", () => {
-  it("matches the snapshot", () => {
+  it("matches the snapshot (non-financial)", () => {
     expect(toPromptText(pack)).toMatchSnapshot();
+  });
+  it("prints notes first for a bank", () => {
+    const text = toPromptText(
+      assembleDataPack(bank, { ...snap, roce: null }, [], bankRow),
+    );
+    expect(text).toMatch(
+      /DATA AS OF: 2026-12-14\n\nNOTES\n- Bank metrics sourced/,
+    );
+    expect(text).toContain("[F27] Gross NPA: 1.33% (company filing, Q2 FY27)");
   });
 });

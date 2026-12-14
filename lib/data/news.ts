@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
 import { XMLParser } from "fast-xml-parser";
 import { FetchFailedError } from "./errors";
+import {
+  collapseNearDuplicates,
+  irrelevanceReason,
+  isNearDuplicate,
+} from "./news-filter";
 import { withRetry } from "./retry";
 
 export type RawNewsItem = {
@@ -10,7 +15,17 @@ export type RawNewsItem = {
   publishedAt: Date;
 };
 
-export type NewsItemWithHash = RawNewsItem & { titleHash: string };
+export type NewsItemWithHash = RawNewsItem & {
+  titleHash: string;
+  /** Outlets that carried the same story in this batch (near-duplicates collapsed). */
+  sourcesCount: number;
+};
+
+/** Which stock the news is for: drives the headline relevance filter. */
+export type NewsCompany = { symbol: string; name?: string | null };
+
+/** Recently stored headlines, so a rewrite of an old story is not stored again. */
+export type StoredHeadline = { headline: string; publishedAt: Date };
 
 export const NEWS_MAX_AGE_DAYS = 30;
 export const NEWS_MAX_ITEMS = 25;
@@ -105,7 +120,10 @@ export function parseGoogleNewsRss(xml: string): RawNewsItem[] {
 /**
  * Keep items from the last `maxAgeDays`, newest first, drop duplicate titles
  * (same normalised headline from different outlets/URLs) and cap at `maxItems`.
- * `seenHashes` lets callers skip titles already stored.
+ * `seenHashes` lets callers skip titles already stored. With `company`, also
+ * drop listing pages, tip lists and headlines not about the company, collapse
+ * near-duplicate rewrites (earliest kept, `sourcesCount` = outlets) and skip
+ * rewrites of `storedHeadlines`.
  */
 export function filterAndDedupe(
   items: RawNewsItem[],
@@ -114,17 +132,21 @@ export function filterAndDedupe(
     maxAgeDays = NEWS_MAX_AGE_DAYS,
     maxItems = NEWS_MAX_ITEMS,
     seenHashes = new Set<string>(),
+    company,
+    storedHeadlines = [],
   }: {
     now?: Date;
     maxAgeDays?: number;
     maxItems?: number;
     seenHashes?: Set<string>;
+    company?: NewsCompany;
+    storedHeadlines?: StoredHeadline[];
   } = {},
 ): NewsItemWithHash[] {
   const cutoff = now.getTime() - maxAgeDays * 86_400_000;
   const seen = new Set(seenHashes);
   const seenUrls = new Set<string>();
-  const out: NewsItemWithHash[] = [];
+  const out: (RawNewsItem & { titleHash: string })[] = [];
   const sorted = [...items].sort(
     (a, b) => b.publishedAt.getTime() - a.publishedAt.getTime(),
   );
@@ -135,16 +157,29 @@ export function filterAndDedupe(
     if (seen.has(hash) || seenUrls.has(it.url)) continue;
     seen.add(hash);
     seenUrls.add(it.url);
+    if (company && irrelevanceReason(it.headline, company)) continue;
+    if (
+      company &&
+      storedHeadlines.some((s) => isNearDuplicate(s.headline, it.headline))
+    )
+      continue;
     out.push({ ...it, titleHash: hash });
-    if (out.length >= maxItems) break;
   }
-  return out;
+  const collapsed = company
+    ? collapseNearDuplicates(out).kept
+    : out.map((o) => ({ ...o, sourcesCount: 1 }));
+  return collapsed.slice(0, maxItems);
 }
 
 /** Fetch, parse, filter and dedupe news for a company (10 s timeout, 2 retries). */
 export async function fetchNews(
   companyName: string,
-  opts: { now?: Date; seenHashes?: Set<string> } = {},
+  opts: {
+    now?: Date;
+    seenHashes?: Set<string>;
+    company?: NewsCompany;
+    storedHeadlines?: StoredHeadline[];
+  } = {},
 ): Promise<NewsItemWithHash[]> {
   const url = googleNewsUrl(companyName);
   const xml = await withRetry(

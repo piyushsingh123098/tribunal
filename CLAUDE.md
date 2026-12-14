@@ -29,6 +29,9 @@ cause-and-effect impact chains.
 - All external calls can fail: timeouts, retries, typed errors, graceful fallbacks.
 - Secrets only via env vars, validated at startup with zod. Never commit keys.
 - Keep functions small and typed. No `any`.
+- Data sources: Yahoo Finance (automated) + curated bank metrics from official filings (manual, quarterly).
+  No scraping of Screener/Tickertape/Trendlyne/NSE. Missing data stays missing; never fill gaps with guesses.
+- Every value has a source and an as-of date. Implausible source values are rejected, logged in quality_flags, and shown as missing.
 
 ## Folder map
 /app         pages + API routes

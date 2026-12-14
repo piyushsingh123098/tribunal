@@ -1,0 +1,191 @@
+/**
+ * Headline relevance and near-duplicate rules for Google News results.
+ * Pure functions: used at ingest and by the one-off stored-news cleanup.
+ */
+
+type CompanyRule = {
+  /** Names the media use for the company. Short ALL-CAPS aliases match case-sensitively. */
+  aliases: string[];
+  /** Phrases removed before matching: other companies that share a name. */
+  exclude?: RegExp[];
+};
+
+/** Keyed by NSE symbol. Stocks not listed here fall back to their own name and symbol. */
+export const COMPANY_RULES: Record<string, CompanyRule> = {
+  RELIANCE: {
+    aliases: ["Reliance Industries", "Reliance", "RIL"],
+    exclude: [
+      /reliance (power|infra\w*|capital|communications|nippon|general|home finance|group)/gi,
+    ],
+  },
+  TCS: { aliases: ["TCS", "Tata Consultancy"] },
+  INFY: { aliases: ["Infosys", "INFY"] },
+  HDFCBANK: { aliases: ["HDFC Bank"] },
+  ICICIBANK: { aliases: ["ICICI Bank"] },
+  ITC: {
+    aliases: ["ITC"],
+    // ITC Hotels is a separately listed company; "ITC" in GST news is input tax credit.
+    exclude: [/ITC Hotels/gi, /ITC reversal/gi, /input tax credit/gi],
+  },
+  LT: {
+    aliases: ["Larsen", "L&T"],
+    // Separately listed group companies.
+    exclude: [
+      /L&T Technology Services/gi,
+      /L&T Finance/gi,
+      /LTIMindtree/gi,
+      /\bLTTS\b/g,
+    ],
+  },
+  ASIANPAINT: { aliases: ["Asian Paints"] },
+  BPCL: { aliases: ["BPCL", "Bharat Petroleum"] },
+  ONGC: { aliases: ["ONGC", "Oil and Natural Gas", "Oil & Natural Gas"] },
+  IEX: { aliases: ["IEX", "Indian Energy Exchange"] },
+  CAMS: { aliases: ["CAMS", "Computer Age Management", "Computer Age Mngt"] },
+  INDIAMART: { aliases: ["IndiaMART", "Indiamart"] },
+  JYOTHYLAB: { aliases: ["Jyothy"] },
+  DMART: { aliases: ["DMart", "D-Mart", "DMART", "Avenue Supermarts"] },
+};
+
+/** Quote pages and SEO price pages: no news content. */
+const LISTING_PAGE =
+  /share price today|stock price today|(share|stock) price,? live|live (nse|bse|chart)|price chart|stock price (&|and) (chart|data)|fundamentals (&|and) ratios|forecast (&|and) analyst predictions|price prediction|stock prediction|company profile|share price target|(share|stock) price\s*$/i;
+
+/** Multi-stock tip lists and trading calls. */
+const TIP_LIST =
+  /stocks? to (buy|watch)|top picks|stock picks|multibagger|stock ideas|stock of the day|buy,? sell or hold|trade spotlight|stocks radar|top gainers (&|and) losers|names \d+ stocks to buy/i;
+
+export type DropReason = "listing_page" | "tip_list" | "not_about_company";
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function aliasRegex(alias: string): RegExp {
+  const caseSensitive = alias.length <= 5 && alias === alias.toUpperCase();
+  // Letter/digit boundaries so "L&T" and "D-Mart" work and "RIL" doesn't match "April".
+  return new RegExp(
+    `(?<![\\p{L}\\p{N}])${escapeRe(alias)}(?![\\p{L}\\p{N}])`,
+    caseSensitive ? "u" : "iu",
+  );
+}
+
+/** Company name as the media write it: legal suffixes dropped. */
+function shortName(name: string): string {
+  return name
+    .replace(/\s+(limited|ltd\.?)$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Why a headline is not useful for this stock, or null if it is relevant. */
+export function irrelevanceReason(
+  headline: string,
+  company: { symbol: string; name?: string | null },
+): DropReason | null {
+  if (LISTING_PAGE.test(headline)) return "listing_page";
+  if (TIP_LIST.test(headline)) return "tip_list";
+  const rule = COMPANY_RULES[company.symbol];
+  const aliases = rule?.aliases ?? [
+    company.symbol,
+    ...(company.name ? [shortName(company.name)] : []),
+  ];
+  let text = headline;
+  for (const ex of rule?.exclude ?? []) text = text.replace(ex, " ");
+  return aliases.some((a) => aliasRegex(a).test(text))
+    ? null
+    : "not_about_company";
+}
+
+// ---------------------------------------------------------------- near-duplicates
+
+const STOPWORDS = new Set(
+  "a an the and or of in on to for at by from with as is are its it after amid despite over up down shares share stock stocks ltd limited".split(
+    " ",
+  ),
+);
+
+export function headlineTokens(headline: string): Set<string> {
+  return new Set(
+    headline
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[̀-ͯ]/g, "")
+      .replace(/[^\p{L}\p{N}\s]/gu, " ")
+      .split(/\s+/)
+      .filter((t) => t && !STOPWORDS.has(t)),
+  );
+}
+
+export function jaccard(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0;
+  let inter = 0;
+  for (const t of a) if (b.has(t)) inter++;
+  return inter / (a.size + b.size - inter);
+}
+
+/** Same story if headlines share this much of their words and are within the window. */
+export const NEAR_DUPLICATE_SIMILARITY = 0.75;
+export const NEAR_DUPLICATE_WINDOW_DAYS = 3;
+
+/** Numbers in a headline ("2,660", "1.6%", "7"). Different numbers mean different stories. */
+export function headlineNumbers(headline: string): string {
+  return [...headline.matchAll(/\d[\d,.]*/g)]
+    .map((m) => m[0].replace(/[,.]+$/, "").replace(/,/g, ""))
+    .sort()
+    .join(" ");
+}
+
+/** True when two headlines tell the same story (similar words, same numbers). */
+export function isNearDuplicate(a: string, b: string): boolean {
+  return (
+    headlineNumbers(a) === headlineNumbers(b) &&
+    jaccard(headlineTokens(a), headlineTokens(b)) >= NEAR_DUPLICATE_SIMILARITY
+  );
+}
+
+export type Collapsible = {
+  headline: string;
+  publishedAt: Date;
+  sourcesCount?: number;
+};
+
+/**
+ * Collapse near-duplicate headlines (one story syndicated by several outlets).
+ * Keeps the EARLIEST item of each cluster and sets `sourcesCount` to the
+ * cluster size (summing any existing counts). Returns kept items in input
+ * order plus, for each dropped item, the item it was merged into.
+ */
+export function collapseNearDuplicates<T extends Collapsible>(
+  items: T[],
+): { kept: (T & { sourcesCount: number })[]; merged: { item: T; into: T }[] } {
+  const byTime = [...items].sort(
+    (a, b) => a.publishedAt.getTime() - b.publishedAt.getTime(),
+  );
+  const clusters: {
+    head: T;
+    tokens: Set<string>;
+    numbers: string;
+    count: number;
+  }[] = [];
+  const merged: { item: T; into: T }[] = [];
+  const windowMs = NEAR_DUPLICATE_WINDOW_DAYS * 86_400_000;
+  for (const it of byTime) {
+    const tokens = headlineTokens(it.headline);
+    const numbers = headlineNumbers(it.headline);
+    const match = clusters.find(
+      (c) =>
+        it.publishedAt.getTime() - c.head.publishedAt.getTime() <= windowMs &&
+        c.numbers === numbers &&
+        jaccard(tokens, c.tokens) >= NEAR_DUPLICATE_SIMILARITY,
+    );
+    if (match) {
+      match.count += it.sourcesCount ?? 1;
+      merged.push({ item: it, into: match.head });
+    } else
+      clusters.push({ head: it, tokens, numbers, count: it.sourcesCount ?? 1 });
+  }
+  const counts = new Map(clusters.map((c) => [c.head, c.count]));
+  const kept = items
+    .filter((i) => counts.has(i))
+    .map((i) => ({ ...i, sourcesCount: counts.get(i)! }));
+  return { kept, merged };
+}
