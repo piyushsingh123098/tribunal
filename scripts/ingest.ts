@@ -8,10 +8,10 @@
  * Exit code is non-zero only if EVERY ticker failed.
  */
 import { existsSync } from "node:fs";
-import { parseArgs } from "node:util";
 import { ingestTicker, type IngestResult } from "@/lib/data/ingest";
 import { SHOWCASE_TICKERS } from "@/lib/data/showcase";
 import { getAdminClient } from "@/lib/db/server";
+import { parseIngestArgs } from "./ingest-args";
 
 // Locally read .env.local; in GitHub Actions the env comes from secrets.
 // (Env validation is lazy, so loading here is early enough.)
@@ -19,17 +19,14 @@ if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
 const PAUSE_MS = 1500; // be gentle with free sources
 
-const { values } = parseArgs({
-  options: {
-    ticker: { type: "string", short: "t" },
-    force: { type: "boolean", short: "f", default: false },
-  },
-});
+const values = parseIngestArgs();
 
 async function main() {
   const tickers = values.ticker ? [values.ticker] : [...SHOWCASE_TICKERS];
   const db = getAdminClient();
   const results: IngestResult[] = [];
+  if (values.force)
+    console.log("--force: re-fetching even if today's snapshot exists");
 
   for (const [i, t] of tickers.entries()) {
     if (i > 0) await new Promise((r) => setTimeout(r, PAUSE_MS));
