@@ -28,7 +28,9 @@ export const metadata: Metadata = {
     "AI equity research for Indian stocks. Educational research tool, not investment advice.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
   return (
     <html
       lang="en"
