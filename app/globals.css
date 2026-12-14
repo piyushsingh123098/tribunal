@@ -1,0 +1,24 @@
+@import "tailwindcss";
+
+/*
+ * Tribunal design tokens (Tailwind v4: tokens live in CSS via @theme).
+ * Usage: bg-ink, text-marble, text-bull, font-display, font-sans, font-mono.
+ */
+@theme {
+  --color-ink: #070b17;
+  --color-navy: #0b1f4d;
+  --color-marble: #e8e6e1;
+  --color-bull: #d4f33a;
+  --color-bear: #8e2b2b;
+  --color-judge: #c9a45c;
+
+  --font-display: var(--font-instrument-serif), Georgia, serif;
+  --font-sans: var(--font-hanken-grotesk), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+}
+
+body {
+  background: var(--color-ink);
+  color: var(--color-marble);
+  font-family: var(--font-sans);
+}

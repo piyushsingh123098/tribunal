@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# Env strategy: validation is never skipped. CI supplies obviously fake,
+# non-secret values that satisfy the zod schema so `next build` can run.
+# No real keys are stored in or needed by CI. Real values live in Vercel
+# and GitHub secrets for the jobs that actually call external services.
+env:
+  NEXT_PUBLIC_SUPABASE_URL: http://localhost:54321
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-dummy-anon-key
+  SUPABASE_SERVICE_ROLE_KEY: ci-dummy-service-role-key
+  GROQ_API_KEY: ci-dummy-groq-key
+  GEMINI_API_KEY: ci-dummy-gemini-key
+  TELEGRAM_BOT_TOKEN: ci-dummy-telegram-token
+  TELEGRAM_CHAT_ID: "0"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
