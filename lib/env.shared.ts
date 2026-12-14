@@ -29,11 +29,12 @@ export function parseEnv<S extends z.ZodObject>(
   if (result.success) return result.data;
 
   const missing = new Set<string>();
-  const invalid = new Set<string>();
+  const invalid = new Map<string, string>();
   for (const issue of result.error.issues) {
     const key = String(issue.path[0] ?? "?");
     if (cleaned[key] === undefined) missing.add(key);
-    else invalid.add(key);
+    // Report the rule, never the value: env values may be secrets.
+    else if (!invalid.has(key)) invalid.set(key, `${key} (${issue.message})`);
   }
-  throw new EnvValidationError([...missing], [...invalid]);
+  throw new EnvValidationError([...missing], [...invalid.values()]);
 }

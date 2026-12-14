@@ -20,8 +20,21 @@ describe("parseEnv", () => {
       expect(e).toBeInstanceOf(EnvValidationError);
       const err = e as EnvValidationError;
       expect(err.missing).toEqual(["A"]);
-      expect(err.invalid).toEqual(["B"]);
+      expect(err.invalid).toHaveLength(1);
+      expect(err.invalid[0]).toMatch(/^B \(/);
       expect(err.message).toContain("missing: A");
     }
+  });
+
+  it("rejects Supabase keys with the wrong prefix", () => {
+    const keys = z.object({
+      K: z.string().startsWith("sb_secret_", "must start with sb_secret_"),
+    });
+    expect(() => parseEnv(keys, { K: "sb_publishable_abc" })).toThrow(
+      "invalid: K (must start with sb_secret_)",
+    );
+    expect(parseEnv(keys, { K: "sb_secret_abc" })).toEqual({
+      K: "sb_secret_abc",
+    });
   });
 });

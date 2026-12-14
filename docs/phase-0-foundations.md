@@ -94,8 +94,8 @@ Create `.env.example` (committed) and `.env.local` (gitignored) with:
 GROQ_API_KEY=
 GEMINI_API_KEY=
 NEXT_PUBLIC_SUPABASE_URL=
-NEXT_PUBLIC_SUPABASE_ANON_KEY=
-SUPABASE_SERVICE_ROLE_KEY=
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+SUPABASE_SECRET_KEY=
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_CHAT_ID=
 ```
@@ -107,8 +107,8 @@ TELEGRAM_CHAT_ID=
 ### 4. Supabase wiring
 
 - Install `@supabase/supabase-js` and `@supabase/ssr`.
-- `lib/db/server.ts` → admin client using the service role key (server only, for scripts and API routes).
-- `lib/db/browser.ts` → public client using the anon key.
+- `lib/db/server.ts` → admin client using the secret key (sb_secret_…) (server only, for scripts and API routes).
+- `lib/db/browser.ts` → public client using the publishable key (sb_publishable_…).
 - Initialise the Supabase CLI folder (`supabase/`) and link it to my project (ask me for the project ref). Create an empty first migration so the pipeline works. Real tables come in Phase 1.
 
 ### 5. Design tokens (foundation only, no real pages)

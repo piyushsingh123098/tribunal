@@ -11,7 +11,9 @@ import { publicSchema } from "./env.public";
 export const serverSchema = publicSchema.extend({
   GROQ_API_KEY: z.string().min(1),
   GEMINI_API_KEY: z.string().min(1),
-  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
+  SUPABASE_SECRET_KEY: z
+    .string()
+    .startsWith("sb_secret_", "must start with sb_secret_"),
   TELEGRAM_BOT_TOKEN: z.string().min(1),
   TELEGRAM_CHAT_ID: z.string().regex(/^-?\d+$/, "must be a numeric chat id"),
 });

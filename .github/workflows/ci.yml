@@ -10,8 +10,8 @@ on:
 # and GitHub secrets for the jobs that actually call external services.
 env:
   NEXT_PUBLIC_SUPABASE_URL: http://localhost:54321
-  NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-dummy-anon-key
-  SUPABASE_SERVICE_ROLE_KEY: ci-dummy-service-role-key
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci-dummy-not-a-secret
+  SUPABASE_SECRET_KEY: sb_secret_ci-dummy-not-a-secret
   GROQ_API_KEY: ci-dummy-groq-key
   GEMINI_API_KEY: ci-dummy-gemini-key
   TELEGRAM_BOT_TOKEN: ci-dummy-telegram-token

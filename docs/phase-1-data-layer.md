@@ -53,7 +53,7 @@ Create a migration with these tables:
 
 - `id` uuid PK, `ticker` FK, `news_id` FK null, `event` text, `impact_chain` jsonb, `sent_at` timestamptz null, `created_at`
 
-**Security:** enable RLS on every table. Public (anon) gets **read-only** access to `stocks`, `snapshots`, `news` and `reports`. Writes only through the service role. `alerts` is not public.
+**Security:** enable RLS on every table. Public (the `anon` role, i.e. requests made with the publishable key) gets **read-only** access to `stocks`, `snapshots`, `news` and `reports`. Writes only through the secret key (`service_role`). `alerts` is not public.
 
 Generate TypeScript types from the schema (`supabase gen types`) into `lib/db/types.ts`.
 
@@ -158,7 +158,7 @@ type NewsItem = {
 ### 9. Scheduled job — `.github/workflows/ingest.yml`
 
 - Cron: weekdays after Indian market close → `7 11 * * 1-5` (UTC = 16:37 IST). Also allow `workflow_dispatch` for manual runs.
-- Uses repo secrets `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+- Uses repo secrets `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SECRET_KEY`.
 - Runs `pnpm ingest`. Tell me exactly which secrets to add in GitHub.
 
 ### 10. Debug route
@@ -168,7 +168,7 @@ type NewsItem = {
 
 ### Acceptance checklist (verify each, then report)
 
-- [ ] Migration applied; types generated; RLS on; anon can read but not write (prove it with a quick test)
+- [ ] Migration applied; types generated; RLS on; the publishable key (anon role) can read but not write (prove it with a quick test)
 - [ ] `pnpm ingest` runs for all showcase stocks and prints the summary table
 - [ ] Running it twice the same day skips fresh tickers (no duplicate snapshots or news)
 - [ ] `/api/pack/IEX` returns a pack with stable fact IDs, correct Indian formatting and a `missing` list

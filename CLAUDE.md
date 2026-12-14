@@ -14,7 +14,9 @@ cause-and-effect impact chains.
 
 ## Stack (fixed, don't swap without asking)
 - Next.js (App Router) + TypeScript (strict) + Tailwind, pnpm
-- Supabase (Postgres + auth), migrations via Supabase CLI
+- Supabase (Postgres + auth), migrations via Supabase CLI. Uses the new API keys:
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (sb_publishable_…, browser-safe, `anon` role)
+  and SUPABASE_SECRET_KEY (sb_secret_…, server only, bypasses RLS).
 - LLMs: Groq (primary) → Gemini (fallback), behind one `callLLM()` wrapper
 - Data: yahoo-finance2 (prices/fundamentals), Google News RSS (news)
 - Scheduling: GitHub Actions cron. Hosting: Vercel Hobby. Alerts: Telegram bot.
