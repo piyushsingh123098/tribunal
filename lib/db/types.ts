@@ -1,0 +1,435 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "17.1"
+  }
+  public: {
+    Tables: {
+      alerts: {
+        Row: {
+          created_at: string
+          event: string
+          id: string
+          impact_chain: Json | null
+          news_id: string | null
+          sent_at: string | null
+          ticker: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          event: string
+          id?: string
+          impact_chain?: Json | null
+          news_id?: string | null
+          sent_at?: string | null
+          ticker: string
+        }
+        Update: {
+          created_at?: string
+          event?: string
+          id?: string
+          impact_chain?: Json | null
+          news_id?: string | null
+          sent_at?: string | null
+          ticker?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "alerts_news_id_fkey"
+            columns: ["news_id"]
+            isOneToOne: false
+            referencedRelation: "news"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alerts_ticker_fkey"
+            columns: ["ticker"]
+            isOneToOne: false
+            referencedRelation: "stocks"
+            referencedColumns: ["ticker"]
+          },
+        ]
+      }
+      news: {
+        Row: {
+          fetched_at: string
+          headline: string
+          id: string
+          published_at: string
+          source: string
+          ticker: string
+          title_hash: string
+          url: string
+        }
+        ComputedFields: never
+        Insert: {
+          fetched_at?: string
+          headline: string
+          id?: string
+          published_at: string
+          source: string
+          ticker: string
+          title_hash: string
+          url: string
+        }
+        Update: {
+          fetched_at?: string
+          headline?: string
+          id?: string
+          published_at?: string
+          source?: string
+          ticker?: string
+          title_hash?: string
+          url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "news_ticker_fkey"
+            columns: ["ticker"]
+            isOneToOne: false
+            referencedRelation: "stocks"
+            referencedColumns: ["ticker"]
+          },
+        ]
+      }
+      reports: {
+        Row: {
+          bear: Json | null
+          bull: Json | null
+          created_at: string
+          data_pack: Json | null
+          id: string
+          judge: Json | null
+          model_info: Json | null
+          status: string
+          ticker: string
+        }
+        ComputedFields: never
+        Insert: {
+          bear?: Json | null
+          bull?: Json | null
+          created_at?: string
+          data_pack?: Json | null
+          id?: string
+          judge?: Json | null
+          model_info?: Json | null
+          status?: string
+          ticker: string
+        }
+        Update: {
+          bear?: Json | null
+          bull?: Json | null
+          created_at?: string
+          data_pack?: Json | null
+          id?: string
+          judge?: Json | null
+          model_info?: Json | null
+          status?: string
+          ticker?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reports_ticker_fkey"
+            columns: ["ticker"]
+            isOneToOne: false
+            referencedRelation: "stocks"
+            referencedColumns: ["ticker"]
+          },
+        ]
+      }
+      snapshots: {
+        Row: {
+          as_of: string
+          created_at: string
+          current_ratio: number | null
+          day_change_pct: number | null
+          debt_to_equity: number | null
+          dividend_yield: number | null
+          dma_200: number | null
+          dma_50: number | null
+          earnings_growth_yoy: number | null
+          ev_ebitda: number | null
+          id: string
+          market_cap: number | null
+          max_drawdown_1y: number | null
+          net_margin: number | null
+          operating_margin: number | null
+          pb: number | null
+          pe: number | null
+          pos_in_52w_range: number | null
+          prev_close: number | null
+          price: number | null
+          raw: Json | null
+          return_1m: number | null
+          return_1y: number | null
+          return_6m: number | null
+          revenue_growth_yoy: number | null
+          roce: number | null
+          roe: number | null
+          ticker: string
+          updated_at: string
+          volatility_1y: number | null
+          week52_high: number | null
+          week52_low: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          as_of: string
+          created_at?: string
+          current_ratio?: number | null
+          day_change_pct?: number | null
+          debt_to_equity?: number | null
+          dividend_yield?: number | null
+          dma_200?: number | null
+          dma_50?: number | null
+          earnings_growth_yoy?: number | null
+          ev_ebitda?: number | null
+          id?: string
+          market_cap?: number | null
+          max_drawdown_1y?: number | null
+          net_margin?: number | null
+          operating_margin?: number | null
+          pb?: number | null
+          pe?: number | null
+          pos_in_52w_range?: number | null
+          prev_close?: number | null
+          price?: number | null
+          raw?: Json | null
+          return_1m?: number | null
+          return_1y?: number | null
+          return_6m?: number | null
+          revenue_growth_yoy?: number | null
+          roce?: number | null
+          roe?: number | null
+          ticker: string
+          updated_at?: string
+          volatility_1y?: number | null
+          week52_high?: number | null
+          week52_low?: number | null
+        }
+        Update: {
+          as_of?: string
+          created_at?: string
+          current_ratio?: number | null
+          day_change_pct?: number | null
+          debt_to_equity?: number | null
+          dividend_yield?: number | null
+          dma_200?: number | null
+          dma_50?: number | null
+          earnings_growth_yoy?: number | null
+          ev_ebitda?: number | null
+          id?: string
+          market_cap?: number | null
+          max_drawdown_1y?: number | null
+          net_margin?: number | null
+          operating_margin?: number | null
+          pb?: number | null
+          pe?: number | null
+          pos_in_52w_range?: number | null
+          prev_close?: number | null
+          price?: number | null
+          raw?: Json | null
+          return_1m?: number | null
+          return_1y?: number | null
+          return_6m?: number | null
+          revenue_growth_yoy?: number | null
+          roce?: number | null
+          roe?: number | null
+          ticker?: string
+          updated_at?: string
+          volatility_1y?: number | null
+          week52_high?: number | null
+          week52_low?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "snapshots_ticker_fkey"
+            columns: ["ticker"]
+            isOneToOne: false
+            referencedRelation: "stocks"
+            referencedColumns: ["ticker"]
+          },
+        ]
+      }
+      stocks: {
+        Row: {
+          created_at: string
+          industry: string | null
+          is_showcase: boolean
+          name: string
+          sector: string | null
+          symbol: string
+          ticker: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          industry?: string | null
+          is_showcase?: boolean
+          name: string
+          sector?: string | null
+          symbol: string
+          ticker: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          industry?: string | null
+          is_showcase?: boolean
+          name?: string
+          sector?: string | null
+          symbol?: string
+          ticker?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      [_ in never]: never
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never) = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never) = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {},
+  },
+} as const

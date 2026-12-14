@@ -1,0 +1,45 @@
+name: Ingest
+
+# Weekdays after NSE close: 11:07 UTC = 16:37 IST. Also runnable by hand.
+on:
+  schedule:
+    - cron: "7 11 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      ticker:
+        description: "Single NSE symbol (blank = all showcase stocks)"
+        required: false
+      force:
+        description: "Re-fetch even if today's snapshot exists"
+        type: boolean
+        default: false
+
+concurrency:
+  group: ingest
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Ingest
+        # Inputs go through env vars, never inline ${{ }} in the script (injection-safe).
+        env:
+          INPUT_TICKER: ${{ inputs.ticker }}
+          INPUT_FORCE: ${{ inputs.force }}
+        run: |
+          args=()
+          if [ -n "$INPUT_TICKER" ]; then args+=(--ticker "$INPUT_TICKER"); fi
+          if [ "$INPUT_FORCE" = "true" ]; then args+=(--force); fi
+          pnpm ingest "${args[@]}"

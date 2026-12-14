@@ -12,8 +12,16 @@ export const publicSchema = z.object({
     .startsWith("sb_publishable_", "must start with sb_publishable_"),
 });
 
-export const publicEnv = parseEnv(publicSchema, {
-  NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
-  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-});
+export type PublicEnv = z.infer<typeof publicSchema>;
+
+let publicEnv: PublicEnv | undefined;
+
+/** Validated public env (cached). Lazy so server-only jobs don't need these vars. */
+export function getPublicEnv(): PublicEnv {
+  publicEnv ??= parseEnv(publicSchema, {
+    NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+  });
+  return publicEnv;
+}

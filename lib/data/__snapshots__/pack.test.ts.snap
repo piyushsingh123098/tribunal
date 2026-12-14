@@ -1,0 +1,40 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`toPromptText > matches the snapshot 1`] = `
+"STOCK: Indian Energy Exchange Limited (IEX.NS)
+SECTOR: Financial Services
+DATA AS OF: 2026-12-14
+
+FACTS
+[F1] Price: ₹109.02 (yahoo, 2026-12-14)
+[F2] Previous close: ₹110.60 (yahoo, 2026-12-14)
+[F3] Day change: -1.4% (computed, 2026-12-14)
+[F4] 52-week high: ₹160.27 (yahoo, 2026-12-14)
+[F5] 52-week low: ₹99.50 (yahoo, 2026-12-14)
+[F6] Market cap: ₹9,690 Cr (yahoo, 2026-12-14)
+[F7] P/E ratio (trailing): 18.6x (yahoo, 2026-12-14)
+[F8] P/B ratio: 6.7x (yahoo, 2026-12-14)
+[F9] EV/EBITDA: 11.9x (yahoo, 2026-12-14)
+[F10] Dividend yield: 3.6% (yahoo, 2026-12-14)
+[F11] Return on equity (ROE): 38.6% (yahoo, 2026-12-14)
+[F13] Operating margin: 84.0% (yahoo, 2026-12-14)
+[F14] Net profit margin: 66.6% (yahoo, 2026-12-14)
+[F15] Debt to equity: 0.01x (yahoo, 2026-12-14)
+[F16] Current ratio: 1.94 (yahoo, 2026-12-14)
+[F17] Revenue growth (YoY, latest quarter): +10.7% (yahoo, 2026-12-14)
+[F18] Earnings growth (YoY, latest quarter): +12.2% (yahoo, 2026-12-14)
+[F19] 1-month return: +3.1% (computed, 2026-12-14)
+[F20] 6-month return: -8.4% (computed, 2026-12-14)
+[F21] 1-year return: -22.3% (computed, 2026-12-14)
+[F22] 50-day moving average: ₹108.89 (computed, 2026-12-14)
+[F23] 200-day moving average: ₹119.24 (computed, 2026-12-14)
+[F24] Volatility (1Y, annualised): 31.2% (computed, 2026-12-14)
+[F25] Max drawdown (1Y): -37.9% (computed, 2026-12-14)
+[F26] Position in 52-week range (0 = low, 1 = high): 0.16 (computed, 2026-12-14)
+
+NEWS
+[N1] 2026-12-11 · Business Standard · IEX shares fall after CERC order
+[N2] 2026-12-10 · Moneycontrol · IEX volumes rise 12% in November
+
+MISSING (no data, do not guess): Return on capital employed (ROCE)"
+`;

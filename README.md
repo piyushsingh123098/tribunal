@@ -10,3 +10,10 @@ from a numbered data pack. Educational research tool, not investment advice.
 3. `pnpm dev`
 
 Scripts: `dev`, `build`, `lint`, `typecheck`, `test`, `format`. Phase guides live in `docs/`.
+
+## Data (Phase 1)
+
+- `pnpm ingest` ingests all showcase stocks; `pnpm ingest --ticker IEX`, `--force` to re-fetch.
+- `pnpm db:push` applies migrations to the linked Supabase project; `pnpm db:types` regenerates `lib/db/types.ts`.
+- Dev only: `GET /api/pack/IEX` returns the data pack the agents read.
+- Units: percentages are stored as decimals (0.18 = 18%), money in INR, missing data is `null`.
