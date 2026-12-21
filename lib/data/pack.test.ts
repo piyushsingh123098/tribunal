@@ -7,6 +7,7 @@ import {
   formatCrore,
   formatValue,
   NOTE_BANK_METRICS_UNAVAILABLE,
+  noteBasisDiffers,
   toPromptText,
 } from "./pack";
 
@@ -83,6 +84,8 @@ const bankRow = {
   net_npa_pct: 0.43,
   nim_pct: 3.4,
   casa_ratio_pct: null,
+  nim_basis: "interest_earning_assets",
+  casa_basis: "average",
   capital_adequacy_pct: 19.6,
   advances_growth_yoy_pct: 9.9,
   deposits_growth_yoy_pct: -1.5,
@@ -212,10 +215,31 @@ describe("assembleDataPack (financial)", () => {
       asOf: "Q2 FY27",
     });
     expect(p.facts.find((f) => f.id === "F33")?.display).toBe("-1.50%");
-    expect(p.missing).toEqual(["CASA ratio"]);
+    expect(p.missing).toEqual(["CASA ratio (quarterly average)"]);
     expect(p.notes).toEqual([
       "Bank metrics sourced from the company's quarterly filing (Q2 FY27).",
     ]);
+  });
+
+  it("shows the basis in the label and notes when banks use different ones", () => {
+    const mine = { ...bankRow, nim_pct: 3.32, casa_ratio_pct: 30.67 };
+    const notesWith = (peer: Partial<Record<keyof typeof mine, unknown>>) =>
+      assembleDataPack(bank, bankSnap, [], mine, [
+        { ...mine, ...peer } as typeof mine,
+      ]).notes;
+
+    const text = toPromptText(assembleDataPack(bank, bankSnap, [], mine));
+    expect(text).toContain("NIM (interest-earning assets): 3.32%");
+    expect(text).toContain("CASA ratio (quarterly average): 30.67%");
+
+    expect(notesWith({})).toHaveLength(1); // same bases: only the source note
+    expect(notesWith({ nim_basis: "unstated" })).toContain(
+      noteBasisDiffers("NIM"),
+    );
+    expect(notesWith({ casa_basis: "period_end" })).toContain(
+      noteBasisDiffers("CASA ratio"),
+    );
+    expect(notesWith({ nim_basis: "unstated", nim_pct: null })).toHaveLength(1);
   });
 
   it("warns when bank metrics are more than 6 months old", () => {

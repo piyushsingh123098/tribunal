@@ -49,11 +49,11 @@ export const COMPANY_RULES: Record<string, CompanyRule> = {
 
 /** Quote pages and SEO price pages: no news content. */
 const LISTING_PAGE =
-  /share price today|stock price today|(share|stock) price,? live|live (nse|bse|chart)|price chart|stock price (&|and) (chart|data)|fundamentals (&|and) ratios|forecast (&|and) analyst predictions|price prediction|stock prediction|company profile|share price target|(share|stock) price\s*$/i;
+  /share price today|stock price today|(share|stock) price,? live|live (nse|bse|chart)|price chart|stock price (&|and) (chart|data)|fundamentals (&|and) ratios|forecast (&|and) analyst predictions|price prediction|stock prediction|company profile|price, news, quote|bonus shares: check|stock splits: check|share price target|(share|stock) price\s*$/i;
 
 /** Multi-stock tip lists and trading calls. */
 const TIP_LIST =
-  /stocks? to (buy|watch)|top picks|stock picks|multibagger|stock ideas|stock of the day|buy,? sell or hold|trade spotlight|stocks radar|top gainers (&|and) losers|names \d+ stocks to buy/i;
+  /stocks? to (buy|watch|trade)|stocks in news|which stocks should|hold or sell these stocks|top picks|stock picks|multibagger|stock ideas|stock of the day|buy,? sell or hold|trade spotlight|stocks radar|top gainers (&|and) losers|names \d+ [\w ]*(stocks|picks)/i;
 
 export type DropReason = "listing_page" | "tip_list" | "not_about_company";
 

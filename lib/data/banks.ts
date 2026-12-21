@@ -18,6 +18,14 @@ export const BANK_METRIC_FIELDS = [
 
 export type BankMetricField = (typeof BANK_METRIC_FIELDS)[number];
 
+/** What NIM / CASA are measured on. Optional in the file; omitted = "unstated". */
+export const NIM_BASES = [
+  "interest_earning_assets",
+  "total_assets",
+  "unstated",
+] as const;
+export const CASA_BASES = ["average", "period_end", "unstated"] as const;
+
 /** Growth can be negative; ratios must be 0-100. Both are percentages. */
 const pct = z
   .number()
@@ -46,7 +54,9 @@ const entrySchema = z
     gross_npa_pct: pct,
     net_npa_pct: pct,
     nim_pct: pct,
+    nim_basis: z.enum(NIM_BASES).default("unstated"),
     casa_ratio_pct: pct,
+    casa_basis: z.enum(CASA_BASES).default("unstated"),
     capital_adequacy_pct: pct,
     advances_growth_yoy_pct: growthPct,
     deposits_growth_yoy_pct: growthPct,

@@ -70,7 +70,19 @@ type Group =
   | "Growth"
   | "Technical";
 
-type LabelCtx = { fiscalYear: string | null };
+type LabelCtx = { fiscalYear: string | null; bank: PackBank | null };
+
+const BASIS_TEXT: Record<string, string> = {
+  interest_earning_assets: "interest-earning assets",
+  total_assets: "total assets",
+  average: "quarterly average",
+  period_end: "period-end",
+  unstated: "basis not stated",
+};
+
+/** "NIM" + "total_assets" → "NIM (total assets)"; plain label with no filing data. */
+const basisLabel = (label: string, basis: string | undefined) =>
+  basis ? `${label} (${BASIS_TEXT[basis] ?? basis})` : label;
 
 type FactDef = {
   id: string;
@@ -286,7 +298,7 @@ export const FACT_DEFS: readonly FactDef[] = [
     id: "F29",
     from: "bank",
     field: "nim_pct",
-    label: "Net interest margin (NIM)",
+    label: ({ bank }) => basisLabel("NIM", bank?.nim_basis),
     unit: "%",
     format: "pct2",
     source: "company filing",
@@ -296,7 +308,7 @@ export const FACT_DEFS: readonly FactDef[] = [
     id: "F30",
     from: "bank",
     field: "casa_ratio_pct",
-    label: "CASA ratio",
+    label: ({ bank }) => basisLabel("CASA ratio", bank?.casa_basis),
     unit: "%",
     format: "pct2",
     source: "company filing",
@@ -472,6 +484,8 @@ export const noteBankMetricsSourced = (period: string) =>
   `Bank metrics sourced from the company's quarterly filing (${period}).`;
 export const noteBankMetricsStale = (period: string) =>
   `Bank metrics are stale (${period}); newer results may be available.`;
+export const noteBasisDiffers = (metric: string) =>
+  `${metric} figures aren't directly comparable between the covered banks: they use different or unstated bases.`;
 
 // ---------------------------------------------------------------- formatting
 
@@ -530,7 +544,12 @@ type PackSnapshot = Pick<
   SnapshotRow,
   "as_of" | "fiscal_year" | "quality_flags" | SnapshotMetricField
 >;
-type PackBank = Pick<BankRow, "period" | "period_end" | BankMetricField>;
+type BankBasis = Pick<
+  BankRow,
+  "nim_pct" | "nim_basis" | "casa_ratio_pct" | "casa_basis"
+>;
+type PackBank = Pick<BankRow, "period" | "period_end" | BankMetricField> &
+  BankBasis;
 
 const REASON_TEXT: Record<QualityReason, string> = {
   out_of_range: "implausible source value, excluded",
@@ -550,7 +569,7 @@ export function classifyFacts(
   bank: PackBank | null,
 ): ClassifiedFact[] {
   const flags = parseFlags(snapshot.quality_flags);
-  const ctx: LabelCtx = { fiscalYear: snapshot.fiscal_year };
+  const ctx: LabelCtx = { fiscalYear: snapshot.fiscal_year, bank };
   return FACT_DEFS.map((def): ClassifiedFact => {
     const label = typeof def.label === "function" ? def.label(ctx) : def.label;
     const notApplicable =
@@ -612,6 +631,8 @@ export function assembleDataPack(
     sources_count?: number;
   })[],
   bank: PackBank | null = null,
+  /** Latest filing rows of the other banks, to spot differing bases. */
+  peerBanks: BankBasis[] = [],
 ): DataPack {
   const classified = classifyFacts(stock, snapshot, bank);
   const facts = classified.flatMap((c) => (c.fact ? [c.fact] : []));
@@ -628,6 +649,15 @@ export function assembleDataPack(
       notes.push(noteBankMetricsSourced(bank.period));
       if (isBankMetricsStale(bank.period_end, snapshot.as_of))
         notes.push(noteBankMetricsStale(bank.period));
+      const differs = (
+        value: "nim_pct" | "casa_ratio_pct",
+        basis: "nim_basis" | "casa_basis",
+      ) =>
+        bank[value] !== null &&
+        peerBanks.some((p) => p[value] !== null && p[basis] !== bank[basis]);
+      if (differs("nim_pct", "nim_basis")) notes.push(noteBasisDiffers("NIM"));
+      if (differs("casa_ratio_pct", "casa_basis"))
+        notes.push(noteBasisDiffers("CASA ratio"));
     }
   }
 
@@ -657,7 +687,7 @@ export function assembleDataPack(
 
 /** Rows the pack is built from (DB only; never calls external APIs). */
 export async function loadPackRows(ticker: string, db: AdminClient) {
-  const [stock, snapshot, news, bank] = await Promise.all([
+  const [stock, snapshot, news, banks] = await Promise.all([
     db
       .from("stocks")
       .select("ticker, name, sector, is_financial")
@@ -679,20 +709,22 @@ export async function loadPackRows(ticker: string, db: AdminClient) {
     db
       .from("bank_metrics")
       .select("*")
-      .eq("ticker", ticker)
-      .order("period_end", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+      .order("period_end", { ascending: false }),
   ]);
-  for (const r of [stock, snapshot, news, bank])
+  for (const r of [stock, snapshot, news, banks])
     if (r.error) throw new Error(`db: ${r.error.message}`);
   if (!stock.data || !snapshot.data)
     throw new TickerNotFoundError(ticker, "db");
+  // Newest filing per bank (rows are sorted newest first).
+  const latest = new Map<string, BankRow>();
+  for (const b of banks.data ?? [])
+    if (!latest.has(b.ticker)) latest.set(b.ticker, b);
   return {
     stock: stock.data,
     snapshot: snapshot.data,
     news: news.data ?? [],
-    bank: bank.data,
+    bank: latest.get(ticker) ?? null,
+    peerBanks: [...latest.values()].filter((b) => b.ticker !== ticker),
   };
 }
 
@@ -701,7 +733,13 @@ export async function buildDataPack(
   db: AdminClient,
 ): Promise<DataPack> {
   const rows = await loadPackRows(normalizeTicker(input), db);
-  return assembleDataPack(rows.stock, rows.snapshot, rows.news, rows.bank);
+  return assembleDataPack(
+    rows.stock,
+    rows.snapshot,
+    rows.news,
+    rows.bank,
+    rows.peerBanks,
+  );
 }
 
 /** Compact plain text for LLM prompts. Every line carries its citation ID. */

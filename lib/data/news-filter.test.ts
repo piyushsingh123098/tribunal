@@ -193,6 +193,56 @@ const cases: [
     "Infosys: Company Profile, Key People, Funding & Financials",
     "listing_page",
   ],
+  [
+    "HDFCBANK",
+    "HDFC Bank Ltd (HDFA.HA) stock price, news, quote and history",
+    "listing_page",
+  ],
+  [
+    "ICICIBANK",
+    "ICICI Bank Bonus Shares: Check Bonus History, Ratio Announcement, Record Record & Bonus Date",
+    "listing_page",
+  ],
+  [
+    "HDFCBANK",
+    "HDFC Bank Stock Splits: Check Stock Splits History, Ratio, Face Value & Split Date",
+    "listing_page",
+  ],
+  [
+    "LT",
+    "Stocks in news: L&T, UltraTech Cement, M&M, Tata Steel and Apollo Hospitals",
+    "tip_list",
+  ],
+  [
+    "LT",
+    "L&T, Sun Pharma, Eicher Motors: Top stocks to trade — Check key levels, targets & stop loss",
+    "tip_list",
+  ],
+  [
+    "ICICIBANK",
+    "Bajaj Housing Finance, ICICI Bank, Divi's Labs: Should you buy, hold or sell these stocks?",
+    "tip_list",
+  ],
+  [
+    "HDFCBANK",
+    "Shriram Finance, HDFC Bank to Biocon: Which stocks should investors buy, hold or sell?",
+    "tip_list",
+  ],
+  [
+    "HDFCBANK",
+    "HDFC Bank to Axis, DCB Bank: Ambit names 9 bank sector picks with 9% to 66% upside",
+    "tip_list",
+  ],
+  [
+    "HDFCBANK",
+    "HDFC Bank Shares Surge 9%. Should You Buy, Hold Or Sell?",
+    null,
+  ],
+  [
+    "RELIANCE",
+    "Reliance Industries Stock in Focus as Company Enters Venezuela Oil Production With ONGC Videsh and Repsol",
+    null,
+  ],
 ];
 
 describe("irrelevanceReason (real headlines)", () => {

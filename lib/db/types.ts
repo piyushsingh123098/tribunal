@@ -64,12 +64,14 @@ export type Database = {
         Row: {
           advances_growth_yoy_pct: number | null
           capital_adequacy_pct: number | null
+          casa_basis: string
           casa_ratio_pct: number | null
           deposits_growth_yoy_pct: number | null
           gross_npa_pct: number | null
           id: string
           imported_at: string
           net_npa_pct: number | null
+          nim_basis: string
           nim_pct: number | null
           notes: string
           period: string
@@ -81,12 +83,14 @@ export type Database = {
         Insert: {
           advances_growth_yoy_pct?: number | null
           capital_adequacy_pct?: number | null
+          casa_basis?: string
           casa_ratio_pct?: number | null
           deposits_growth_yoy_pct?: number | null
           gross_npa_pct?: number | null
           id?: string
           imported_at?: string
           net_npa_pct?: number | null
+          nim_basis?: string
           nim_pct?: number | null
           notes?: string
           period: string
@@ -97,12 +101,14 @@ export type Database = {
         Update: {
           advances_growth_yoy_pct?: number | null
           capital_adequacy_pct?: number | null
+          casa_basis?: string
           casa_ratio_pct?: number | null
           deposits_growth_yoy_pct?: number | null
           gross_npa_pct?: number | null
           id?: string
           imported_at?: string
           net_npa_pct?: number | null
+          nim_basis?: string
           nim_pct?: number | null
           notes?: string
           period?: string

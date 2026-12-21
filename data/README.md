@@ -18,7 +18,9 @@ entry with the latest `period_end`.
 | `gross_npa_pct`           | Gross NPA ratio                                                                  | `1.33`          |
 | `net_npa_pct`             | Net NPA ratio                                                                    | `0.43`          |
 | `nim_pct`                 | Net interest margin (core NIM if both are given; say so in `notes`)              | `3.40`          |
+| `nim_basis` | Optional. What NIM is measured on: `interest_earning_assets`, `total_assets` or `unstated` (default) | `"interest_earning_assets"` |
 | `casa_ratio_pct`          | CASA ratio                                                                       | `34.5`          |
+| `casa_basis` | Optional. `average` (quarterly average), `period_end` or `unstated` (default) | `"average"` |
 | `capital_adequacy_pct`    | Total capital adequacy ratio (CRAR), Basel III                                   | `19.6`          |
 | `advances_growth_yoy_pct` | Gross advances growth vs the same quarter last year                              | `9.9`           |
 | `deposits_growth_yoy_pct` | Deposits growth vs the same quarter last year                                    | `15.1`          |

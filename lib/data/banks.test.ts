@@ -55,6 +55,19 @@ describe("parseBankMetrics", () => {
     expect(r.entries[0]?.gross_npa_pct).toBe(1.33);
   });
 
+  it("defaults an omitted basis to unstated and rejects unknown ones", () => {
+    expect(parseBankMetrics([valid]).entries[0]).toMatchObject({
+      nim_basis: "unstated",
+      casa_basis: "unstated",
+    });
+    expect(problems([{ ...valid, nim_basis: "assets" }])[0]).toMatch(
+      /nim_basis/,
+    );
+    expect(problems([{ ...valid, casa_basis: "avg" }])[0]).toMatch(
+      /casa_basis/,
+    );
+  });
+
   it("rejects a metric without a source URL", () => {
     expect(problems([{ ...valid, source_url: "" }])).toEqual([
       "HDFCBANK.NS (entry 0) source_url: every non-null metric needs a source_url (http/https link to the filing)",
