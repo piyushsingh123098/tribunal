@@ -46,6 +46,7 @@ const iex = {
   ticker: "IEX.NS",
   name: "Indian Energy Exchange Limited",
   sector: "Financial Services",
+  industry: "Capital Markets",
   is_financial: false,
 };
 const snap = {
@@ -75,6 +76,7 @@ const bank = {
   ticker: "HDFCBANK.NS",
   name: "HDFC Bank Limited",
   sector: "Financial Services",
+  industry: "Banks - Regional",
   is_financial: true,
 };
 const bankRow = {
@@ -273,9 +275,54 @@ describe("assembleDataPack (financial)", () => {
   });
 });
 
+describe("growth divergence note", () => {
+  const notes = (over: Partial<typeof snap>) =>
+    assembleDataPack(iex, { ...snap, ...over }, []).notes;
+
+  it("warns for HDFCBANK revenue (+80.8% vs +5.2%) and keeps both facts", () => {
+    const p = assembleDataPack(
+      bank,
+      { ...snap, revenue_growth_yoy: 0.808, revenue_growth_annual: 0.0523 },
+      [],
+      bankRow,
+    );
+    expect(p.notes).toContain(
+      "Quarterly revenue growth (+80.8%) differs sharply from full-year growth (+5.2%); the quarter may include one-off items or data errors. Don't rely on the quarterly figure alone.",
+    );
+    expect(p.facts.map((f) => f.id)).toEqual(
+      expect.arrayContaining(["F17", "F34"]),
+    );
+  });
+
+  it("warns for JYOTHYLAB earnings (-87.9% vs -10.2%)", () => {
+    expect(
+      notes({ earnings_growth_yoy: -0.879, earnings_growth_annual: -0.1023 }),
+    ).toEqual([
+      "Quarterly earnings growth (-87.9%) differs sharply from full-year growth (-10.2%); the quarter may include one-off items or data errors. Don't rely on the quarterly figure alone.",
+    ]);
+  });
+
+  it("stays quiet within 40 points or when either figure is missing", () => {
+    expect(
+      notes({ revenue_growth_yoy: 0.5, revenue_growth_annual: 0.12 }),
+    ).toEqual([]);
+    expect(
+      notes({ earnings_growth_yoy: 2, earnings_growth_annual: null }),
+    ).toEqual([]);
+  });
+});
+
 describe("toPromptText", () => {
   it("matches the snapshot (non-financial)", () => {
     expect(toPromptText(pack)).toMatchSnapshot();
+  });
+  it("prints sector and industry, or just the sector without one", () => {
+    expect(toPromptText(pack)).toContain(
+      "SECTOR: Financial Services / Capital Markets\n",
+    );
+    expect(toPromptText({ ...pack, industry: null })).toContain(
+      "SECTOR: Financial Services\n",
+    );
   });
   it("prints notes first for a bank", () => {
     const text = toPromptText(

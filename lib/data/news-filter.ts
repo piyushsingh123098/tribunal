@@ -55,7 +55,27 @@ const LISTING_PAGE =
 const TIP_LIST =
   /stocks? to (buy|watch|trade)|stocks in news|which stocks should|hold or sell these stocks|top picks|stock picks|multibagger|stock ideas|stock of the day|buy,? sell or hold|trade spotlight|stocks radar|top gainers (&|and) losers|names \d+ [\w ]*(stocks|picks)/i;
 
-export type DropReason = "listing_page" | "tip_list" | "not_about_company";
+/** Price-move pages. Both directions, so the filter doesn't skew bullish or bearish. */
+const PRICE_PAGE = /(share|stock) price/i;
+const PRICE_MOVE =
+  /\b(rises?|rising|falls?|falling|gains?|gaining|today|live)\b/i;
+const PRICE_STREAK = /52[- ]week (low|high) streak/i;
+
+/** Analyst calls. "targets 15% store expansion" is a company goal, so it stays. */
+const ANALYST_OPINION =
+  /\btarget\b|\btargets\b(?! \d)|(top|preferred) picks|undervalued|overvalued|buy or sell|should you buy|worth it/i;
+
+/** Market or sector roundups: kept only if the company is named early on. */
+const ROUNDUP = /\b(nifty|sensex|stocks|stock markets?|sectors?|sectoral)\b/i;
+const ROUNDUP_NAME_WITHIN = 60;
+
+export type DropReason =
+  | "listing_page"
+  | "tip_list"
+  | "price_move"
+  | "analyst_opinion"
+  | "sector_roundup"
+  | "not_about_company";
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -83,16 +103,25 @@ export function irrelevanceReason(
 ): DropReason | null {
   if (LISTING_PAGE.test(headline)) return "listing_page";
   if (TIP_LIST.test(headline)) return "tip_list";
+  if (
+    PRICE_STREAK.test(headline) ||
+    (PRICE_PAGE.test(headline) && PRICE_MOVE.test(headline))
+  )
+    return "price_move";
+  if (ANALYST_OPINION.test(headline)) return "analyst_opinion";
   const rule = COMPANY_RULES[company.symbol];
   const aliases = rule?.aliases ?? [
     company.symbol,
     ...(company.name ? [shortName(company.name)] : []),
   ];
   let text = headline;
-  for (const ex of rule?.exclude ?? []) text = text.replace(ex, " ");
-  return aliases.some((a) => aliasRegex(a).test(text))
-    ? null
-    : "not_about_company";
+  for (const ex of rule?.exclude ?? [])
+    text = text.replace(ex, (m) => " ".repeat(m.length)); // keep positions
+  const names = (t: string) => aliases.some((a) => aliasRegex(a).test(t));
+  if (!names(text)) return "not_about_company";
+  return ROUNDUP.test(headline) && !names(text.slice(0, ROUNDUP_NAME_WITHIN))
+    ? "sector_roundup"
+    : null;
 }
 
 // ---------------------------------------------------------------- near-duplicates

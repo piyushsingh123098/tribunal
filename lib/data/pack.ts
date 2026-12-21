@@ -43,6 +43,7 @@ export type DataPack = {
   ticker: string;
   name: string;
   sector: string | null;
+  industry: string | null;
   asOf: string; // snapshot date
   notes: string[]; // context the agents must read first
   facts: Fact[]; // present facts only, in FACT_DEFS order
@@ -486,6 +487,14 @@ export const noteBankFiling = (period: string, notes: string) =>
   `Filing notes (${period}): ${notes}`;
 export const noteBankMetricsStale = (period: string) =>
   `Bank metrics are stale (${period}); newer results may be available.`;
+/** Quarterly and full-year growth further apart than this (0.4 = 40 points) get a note. */
+export const GROWTH_DIVERGENCE = 0.4;
+export const noteGrowthDiverges = (
+  what: "revenue" | "earnings",
+  quarterly: number,
+  annual: number,
+) =>
+  `Quarterly ${what} growth (${formatValue(quarterly, "signedPct")}) differs sharply from full-year growth (${formatValue(annual, "signedPct")}); the quarter may include one-off items or data errors. Don't rely on the quarterly figure alone.`;
 export const noteBasisDiffers = (metric: string) =>
   `${metric} figures aren't directly comparable between the covered banks: they use different or unstated bases.`;
 
@@ -541,7 +550,10 @@ export type ClassifiedFact = {
   fact?: Fact;
 };
 
-type PackStock = Pick<StockRow, "ticker" | "name" | "sector" | "is_financial">;
+type PackStock = Pick<
+  StockRow,
+  "ticker" | "name" | "sector" | "industry" | "is_financial"
+>;
 type PackSnapshot = Pick<
   SnapshotRow,
   "as_of" | "fiscal_year" | "quality_flags" | SnapshotMetricField
@@ -668,6 +680,17 @@ export function assembleDataPack(
     }
   }
 
+  for (const what of ["revenue", "earnings"] as const) {
+    const quarterly = snapshot[`${what}_growth_yoy`];
+    const annual = snapshot[`${what}_growth_annual`];
+    if (
+      quarterly !== null &&
+      annual !== null &&
+      Math.abs(quarterly - annual) > GROWTH_DIVERGENCE
+    )
+      notes.push(noteGrowthDiverges(what, quarterly, annual));
+  }
+
   const newsItems: NewsItem[] = [...news]
     .sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at))
     .slice(0, MAX_PACK_NEWS)
@@ -684,6 +707,7 @@ export function assembleDataPack(
     ticker: stock.ticker,
     name: stock.name,
     sector: stock.sector,
+    industry: stock.industry,
     asOf: snapshot.as_of,
     notes,
     facts,
@@ -697,7 +721,7 @@ export async function loadPackRows(ticker: string, db: AdminClient) {
   const [stock, snapshot, news, banks] = await Promise.all([
     db
       .from("stocks")
-      .select("ticker, name, sector, is_financial")
+      .select("ticker, name, sector, industry, is_financial")
       .eq("ticker", ticker)
       .maybeSingle(),
     db
@@ -753,7 +777,7 @@ export async function buildDataPack(
 export function toPromptText(pack: DataPack): string {
   const lines = [
     `STOCK: ${pack.name} (${pack.ticker})`,
-    `SECTOR: ${pack.sector ?? "unknown"}`,
+    `SECTOR: ${pack.sector ?? "unknown"}${pack.industry ? ` / ${pack.industry}` : ""}`,
     `DATA AS OF: ${pack.asOf}`,
     ...(pack.notes.length
       ? ["", "NOTES", ...pack.notes.map((n) => `- ${n}`)]

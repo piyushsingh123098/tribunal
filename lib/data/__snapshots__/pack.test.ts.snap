@@ -2,7 +2,7 @@
 
 exports[`toPromptText > matches the snapshot (non-financial) 1`] = `
 "STOCK: Indian Energy Exchange Limited (IEX.NS)
-SECTOR: Financial Services
+SECTOR: Financial Services / Capital Markets
 DATA AS OF: 2026-12-14
 
 FACTS

@@ -55,7 +55,7 @@ const cases: [
   [
     "RELIANCE",
     "Reliance Industries Share Price Gains as RIL Agrees to Pay ₹16,371 Crore to Settle KG Basin Gas Dispute",
-    null,
+    "price_move",
   ],
   [
     "ITC",
@@ -236,11 +236,55 @@ const cases: [
   [
     "HDFCBANK",
     "HDFC Bank Shares Surge 9%. Should You Buy, Hold Or Sell?",
-    null,
+    "analyst_opinion",
   ],
   [
     "RELIANCE",
     "Reliance Industries Stock in Focus as Company Enters Venezuela Oil Production With ONGC Videsh and Repsol",
+    null,
+  ],
+  // Phase 1.5 follow-ups
+  [
+    "INFY",
+    "Infosys Share Price, TCS Share Price Rise as Nifty IT Gains After Accenture Results; HAL Share Price Under Pressure",
+    "price_move",
+  ],
+  [
+    "INFY",
+    "What do Accenture's Q1 results mean for TCS, Infosys, Wipro & other IT stocks? Check analysts' views & targets",
+    "analyst_opinion",
+  ],
+  [
+    "INFY",
+    "Infosys (INFY)'s True Worth: Is the Tech Giant Significantly Undervalued?",
+    "analyst_opinion",
+  ],
+  [
+    "ICICIBANK",
+    "Bernstein sees strong 2027 for Indian banks; HDFC Bank, ICICI Bank top preferred picks – Check target prices",
+    "analyst_opinion",
+  ],
+  ["IEX", "Why Is Indian Energy Exchange Share Price Falling", "price_move"],
+  [
+    "IEX",
+    "Indian Energy Exchange 52 Week Low Streak: IEX slides again",
+    "price_move",
+  ],
+  ["IEX", "IEX Share Price Falls 25.96% YoY", "price_move"],
+  [
+    "TCS",
+    "TCS Share Price Rises Over 3% to ₹2,461 Today After Jumping Nearly 5% as Indian IT Stocks Rally",
+    "price_move",
+  ],
+  [
+    "INFY",
+    "SENSEX trades lower, NIFTY50 drops below 25,900 points as TCS, Infosys, other IT stocks extend losses",
+    "sector_roundup",
+  ],
+  ["INFY", "Nifty IT falls 2.7% as HCL Tech, Infosys lead sell-off", null],
+  [
+    "DMART",
+    "Avenue Supermarts reports INR67,000 crore turnover, targets 15% store expansion",
     null,
   ],
 ];
