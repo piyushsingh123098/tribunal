@@ -15,6 +15,14 @@ Numbers cover the five golden stocks.
 | IEX F&O headline read as a business event | yes | yes | **yes** |
 | Tokens per report | 16,206 | 13,484 | 15,536 |
 
+## v4 (2026-12-21)
+
+**Full five-stock eval still to run**: Groq's daily tokens were used up.
+
+- **Share-listing headlines are left out of the pack** (`isShareListingChange`). Only 1 of 545 stored headlines matches: IEX leaving the F&O list. Labelling it was tried first and wasn't reliable: on gpt-oss-20b the misreading appeared in 2 of 5 Bear openings without the label and 1 of 5 with it. gpt-oss-120b was clean in its single labelled run.
+- **Close scores are Neutral.** Code records a lead of one point or less as Neutral and keeps the Judge's own call in `stance_before_close_score_rule`. The Judge prompt says so. Applied to v3, only ITC changes (Favourable 6-5 becomes Neutral).
+- One full IEX run on Gemini: Neutral 7-7, no mention of derivatives.
+
 ## v3 (2026-12-21)
 
 Not a like-for-like comparison: Groq's 200,000 tokens/day ran out, so DMART and INFY ran on Gemini.

@@ -187,6 +187,13 @@ describe("provider errors", () => {
     ).toMatchObject({ name: "LLMInvalidOutputError", raw: "{oops" });
   });
 
+  it("keeps the account ID out of error messages", async () => {
+    const e = await reply(429, {
+      error: { message: "Rate limit in organization `org_01abc` reached" },
+    });
+    expect(String(e)).toContain("Rate limit in organization `org` reached");
+  });
+
   it("parses retry hints", () => {
     expect(parseRetryAfter("7.5s")).toBe(7500);
     expect(parseRetryAfter("14m24s")).toBe(864_000);

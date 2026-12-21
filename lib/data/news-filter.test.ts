@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isShareListingChange,
   collapseNearDuplicates,
   irrelevanceReason,
   isNearDuplicate,
@@ -398,4 +399,24 @@ describe("near-duplicates", () => {
     ]);
     expect(kept.map((k) => k.sourcesCount)).toEqual([5, 1]);
   });
+});
+
+describe("isShareListingChange", () => {
+  it.each([
+    "NSE F&O Changes From November 25: IREDA and IEX Exit Derivatives Segment; Acutaas Chemicals and Apar Industries Added",
+    "CAMS added to F&O list from January",
+    "IEX removed from futures and options segment",
+    "IndiaMART included in MSCI Smallcap Index",
+    "Jio Financial joins Nifty 50, BPCL dropped",
+  ])("matches: %s", (h) => expect(isShareListingChange(h)).toBe(true));
+
+  // All real stored headlines except the last two.
+  it.each([
+    "HDFC Bank flat even as RBI MPC lifts banking index",
+    "ICICI Bank Shares Rank Among Top 10 MSCI Emerging Markets Index Constituents Alongside HDFC Bank",
+    "Indian Energy Exchange Plans to Explore Mineral Exchange Business Through New Subsidiary; Shares Fall 0.9%",
+    "ITC shares jump 4% to 5-month high as FMCG index tops sectoral gainers; know reason behind today’s...",
+    "Reliance exits retail joint venture",
+    "ONGC enters lithium mining",
+  ])("leaves alone: %s", (h) => expect(isShareListingChange(h)).toBe(false));
 });

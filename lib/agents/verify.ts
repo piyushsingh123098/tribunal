@@ -359,6 +359,16 @@ export function verifyRebuttal(
   return { output: { ...r, rebuttals }, result: c.result };
 }
 
+/** A lead this small is noise: the same stock flips sides between runs. */
+export const CLOSE_SCORE_LEAD = 1;
+
+/** Record a near tie as Neutral, whatever the Judge called it. */
+export function applyCloseScoreRule(v: Verdict): Verdict {
+  const lead = Math.abs(v.scores.bull - v.scores.bear);
+  if (lead > CLOSE_SCORE_LEAD || v.stance === "Neutral") return v;
+  return { ...v, stance: "Neutral", stance_before_close_score_rule: v.stance };
+}
+
 export function verifyVerdict(pack: DataPack, v: Verdict): Verified<Verdict> {
   const c = new Checker(pack);
   const factors = c.items(
@@ -369,7 +379,10 @@ export function verifyVerdict(pack: DataPack, v: Verdict): Verified<Verdict> {
   c.text("summary", v.summary);
   c.texts("what_would_change_view", v.what_would_change_view);
   c.texts("data_limitations", v.data_limitations);
-  return { output: { ...v, decisive_factors: factors }, result: c.result };
+  return {
+    output: applyCloseScoreRule({ ...v, decisive_factors: factors }),
+    result: c.result,
+  };
 }
 
 /** What to tell an agent whose answer failed verification. */

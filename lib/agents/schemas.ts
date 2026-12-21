@@ -92,4 +92,6 @@ export type Rebuttal = Omit<RawRebuttal, "rebuttals"> & {
 };
 export type Verdict = Omit<RawVerdict, "decisive_factors"> & {
   decisive_factors: Flagged<RawVerdict["decisive_factors"][number]>[];
+  /** The Judge's own stance, when code changed it because the scores were too close. */
+  stance_before_close_score_rule?: RawVerdict["stance"];
 };

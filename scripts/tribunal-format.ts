@@ -69,6 +69,11 @@ function verdictLines(r: TribunalReport): string[] {
   return [
     heading("VERDICT"),
     `${v.stance.toUpperCase()}  (confidence ${v.confidence}, bull ${v.scores.bull}/10, bear ${v.scores.bear}/10)`,
+    ...(v.stance_before_close_score_rule
+      ? [
+          `Scores too close: recorded as Neutral, the Judge said ${v.stance_before_close_score_rule}.`,
+        ]
+      : []),
     "",
     wrap(v.summary),
     "",

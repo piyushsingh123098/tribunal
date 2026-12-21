@@ -7,6 +7,7 @@ import {
   NOT_APPLICABLE_FOR_FINANCIALS,
   type SnapshotMetricField,
 } from "./ingest";
+import { isShareListingChange } from "./news-filter";
 import { normalizeTicker } from "./ticker";
 import { istDate } from "./yahoo";
 
@@ -478,6 +479,8 @@ export const FACT_DEFS: readonly FactDef[] = [
 ];
 
 export const MAX_PACK_NEWS = 15;
+/** Extra rows to load so headlines left out of the pack get replaced. */
+const SPARE_NEWS = 10;
 
 export const NOTE_BANK_METRICS_UNAVAILABLE =
   "Financial company: bank-specific metrics (NPA, NIM, CASA, capital adequacy) are unavailable. Treat balance-sheet analysis as limited.";
@@ -691,7 +694,9 @@ export function assembleDataPack(
       notes.push(noteGrowthDiverges(what, quarterly, annual));
   }
 
-  const newsItems: NewsItem[] = [...news]
+  const newsItems: NewsItem[] = news
+    // Agents read "IEX Exit Derivatives Segment" as lost business, even when told otherwise.
+    .filter((n) => !isShareListingChange(n.headline))
     .sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at))
     .slice(0, MAX_PACK_NEWS)
     .map((n, i) => ({
@@ -736,7 +741,7 @@ export async function loadPackRows(ticker: string, db: AdminClient) {
       .select("headline, source, url, published_at, sources_count")
       .eq("ticker", ticker)
       .order("published_at", { ascending: false })
-      .limit(MAX_PACK_NEWS),
+      .limit(MAX_PACK_NEWS + SPARE_NEWS),
     db
       .from("bank_metrics")
       .select("*")

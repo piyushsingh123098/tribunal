@@ -75,7 +75,9 @@ async function postJson(
   if (res.ok) return payload;
 
   const err = errorBody.safeParse(payload).data?.error;
-  const message = `HTTP ${res.status}: ${(err?.message ?? "no details").slice(0, 200)}`;
+  // Errors are saved in reports, which are public: keep the account ID out.
+  const detail = (err?.message ?? "no details").replace(/\borg_\w+/g, "org");
+  const message = `HTTP ${res.status}: ${detail.slice(0, 200)}`;
   if (res.status === 429 || res.status === 413) {
     const retryDelay = err?.details?.find((d) => "retryDelay" in d)?.retryDelay;
     throw new LLMRateLimitError(

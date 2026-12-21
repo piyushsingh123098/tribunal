@@ -176,6 +176,26 @@ describe("banned words", () => {
   ])("allows: %s", (text) => expect(findBannedTerms(text)).toEqual([]));
 });
 
+describe("close-score rule", () => {
+  it.each([
+    ["Favourable", 6, 5, "Neutral"],
+    ["Cautious", 5, 6, "Neutral"],
+    ["Favourable", 6, 6, "Neutral"],
+    ["Favourable", 7, 5, "Favourable"],
+    ["Cautious", 4, 7, "Cautious"],
+    ["Neutral", 7, 4, "Neutral"],
+  ] as const)("%s at %d-%d becomes %s", (stance, bull, bear, expected) => {
+    const { output } = verifyVerdict(
+      testPack,
+      verdict({ stance, scores: { bull, bear } }),
+    );
+    expect(output.stance).toBe(expected);
+    expect(output.stance_before_close_score_rule).toBe(
+      expected === stance ? undefined : stance,
+    );
+  });
+});
+
 describe("rebuttal and verdict", () => {
   it("passes clean output untouched", () => {
     for (const { output, result } of [

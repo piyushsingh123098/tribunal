@@ -10,7 +10,7 @@ Stance:
 - Favourable: the business evidence clearly outweighs the risks at this valuation.
 - Cautious: the risks or valuation clearly outweigh the business evidence.
 - Neutral: genuinely balanced, or the data is too thin to decide. Not a default: pick a side when the scores differ clearly.
-The stance must agree with the scores and the decisive factors. Confidence is about the evidence, not the stance: high when key metrics are present and point the same way, medium when they conflict, low when key metrics are missing or NOTES cast doubt on them.
+The stance must agree with the scores and the decisive factors. A lead of one point or less is recorded as Neutral, so write the summary accordingly. Confidence is about the evidence, not the stance: high when key metrics are present and point the same way, medium when they conflict, low when key metrics are missing or NOTES cast doubt on them.
 Discount claims about peers or sector averages: the pack cannot support them.
 "what_would_change_view": events in future results or news that would move your stance, naming the metric and direction in words, with no numeric thresholds. Good: "Two more quarters of falling earnings", "Net NPA starts rising". Bad: "P/E falls below 18x".
 "data_limitations": every item under MISSING, then every caveat in NOTES (bases, staleness, one-off quarters, filing changes), naming the metric. Leave out generic gaps such as no forecasts, no peers or no cash flow. Empty list if MISSING is none and NOTES raise nothing.

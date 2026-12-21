@@ -124,6 +124,28 @@ export function irrelevanceReason(
     : null;
 }
 
+const LISTING_MOVE =
+  "exit(?:s|ed)?|enters?|entry|add(?:s|ed)|removed?|removal|join(?:s|ed)?|drop(?:s|ped)|includ(?:es?|ed)|inclusion|exclud(?:es?|ed)|exclusion|changes?|ban(?:ned)?";
+const either = (a: string, b: string) =>
+  new RegExp(
+    `\\b(?:${a})\\b.*\\b(?:${b})\\b|\\b(?:${b})\\b.*\\b(?:${a})\\b`,
+    "i",
+  );
+const FNO_LIST_CHANGE = either(
+  "F&O|futures (?:and|&) options|derivatives? segment",
+  LISTING_MOVE,
+);
+const INDEX_LIST_CHANGE =
+  /\b(?:added to|joins?|enters?|included in|inclusion in|removed from|dropped from|exits?|excluded from|exclusion from)\b[^.;:]{0,40}\b(?:index|indices|nifty|sensex|msci|ftse)\b/i;
+
+/**
+ * True when a headline is about which stocks an exchange or index provider
+ * lists, e.g. "IEX Exit Derivatives Segment". Agents read that as the company
+ * leaving a business, so the pack leaves these out. They stay in the database.
+ */
+export const isShareListingChange = (headline: string): boolean =>
+  FNO_LIST_CHANGE.test(headline) || INDEX_LIST_CHANGE.test(headline);
+
 // ---------------------------------------------------------------- near-duplicates
 
 const STOPWORDS = new Set(

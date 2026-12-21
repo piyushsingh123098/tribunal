@@ -313,6 +313,17 @@ describe("growth divergence note", () => {
 });
 
 describe("toPromptText", () => {
+  it("leaves out share-listing headlines and fills the slot with other news", () => {
+    const many = Array.from({ length: 16 }, (_, i) => ({
+      ...news[0]!,
+      headline: i === 0 ? "IEX Exit Derivatives Segment" : `IEX story ${i}`,
+      published_at: new Date(Date.UTC(2026, 11, 14) - i * 3.6e6).toISOString(),
+    }));
+    const { news: items } = assembleDataPack(iex, snap, many);
+    expect(items).toHaveLength(15);
+    expect(items[0]).toMatchObject({ id: "N1", headline: "IEX story 1" });
+  });
+
   it("matches the snapshot (non-financial)", () => {
     expect(toPromptText(pack)).toMatchSnapshot();
   });
