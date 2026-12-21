@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { DataPack, Fact } from "@/lib/data/pack";
 import { opening, rebuttal, testPack, verdict } from "./__fixtures__";
 import {
   extractNumbers,
@@ -176,6 +177,169 @@ describe("banned words", () => {
   ])("allows: %s", (text) => expect(findBannedTerms(text)).toEqual([]));
 });
 
+describe("qualifier check", () => {
+  const f = (id: string, label: string, display: string): Fact => ({
+    id,
+    label,
+    display,
+    value: 0,
+    unit: display.includes("%") ? "%" : "x",
+    source: "yahoo",
+    asOf: "2026-12-21",
+  });
+  // IEX's figures, plus a bank ratio with a stated basis.
+  const iex: DataPack = {
+    ...testPack,
+    notes: [],
+    facts: [
+      f("F7", "P/E ratio (trailing)", "18.3x"),
+      f("F17", "Revenue growth (latest quarter, YoY)", "+10.7%"),
+      f("F18", "Earnings growth (latest quarter, YoY)", "+12.2%"),
+      f("F34", "Revenue growth (FY26 vs FY25)", "+14.6%"),
+      f("F35", "Earnings growth (FY26 vs FY25)", "+14.9%"),
+      f("F21", "1-year return", "-23.6%"),
+      f("F30", "CASA ratio (period-end)", "38.10%"),
+    ],
+    news: [
+      {
+        ...testPack.news[0]!,
+        id: "N2",
+        headline:
+          "IEX trades 37.5 BU in Q1FY27, up 15.9% YoY; June RTM volume hits 5.4 BU",
+      },
+      {
+        ...testPack.news[0]!,
+        id: "N3",
+        headline: "Q2 profit up 6.1% QoQ, 9% YTD",
+      },
+    ],
+  };
+  const mismatches = (point: string, evidence: string[]) =>
+    verifyOpening(
+      iex,
+      opening({
+        thesis: "x",
+        weakest_point_of_own_case: "x",
+        arguments: [{ point, evidence, strength: 3 }],
+      }),
+    ).result.qualifier_mismatches.map((m) => [m.text, m.expected]);
+
+  it.each([
+    // The two misreadings in the IEX v3 report.
+    [
+      "the stock trades at a forward P/E of 18.3x, which is hard to justify",
+      ["F7"],
+      "forward",
+      "trailing",
+    ],
+    [
+      "Quarter-over-quarter volume rise is a single-quarter snapshot",
+      ["N2"],
+      "Quarter-over-quarter",
+      "year-on-year",
+    ],
+    ["Revenue grew 10.7% QoQ", ["F17"], "QoQ", "year-on-year"],
+    [
+      "Revenue grew 10.7% sequentially",
+      ["F17"],
+      "sequentially",
+      "year-on-year",
+    ],
+    ["The stock is down 23.6% YTD", ["F21"], "YTD", "1-year return"],
+    ["FY26 revenue growth of 10.7%", ["F17"], "FY26", "quarter"],
+    [
+      "Revenue rose 14.6% in the latest quarter",
+      ["F34"],
+      "quarter",
+      "full year",
+    ],
+    ["An average CASA ratio of 38.10%", ["F30"], "average", "period-end"],
+    ["Profit rose 6.1% YoY", ["N3"], "YoY", "quarter-on-quarter"],
+  ])("catches: %s", (point, evidence, text, expected) =>
+    expect(mismatches(point, evidence)).toEqual([[text, expected]]),
+  );
+
+  it.each([
+    ["A trailing P/E of 18.3x", ["F7"]],
+    ["The P/E of 18.3x is fair", ["F7"]],
+    [
+      "Revenue grew 14.6% YoY in FY26 and 10.7% in the latest quarter",
+      ["F34", "F17"],
+    ],
+    [
+      "Quarterly growth (10.7% revenue, 12.2% earnings) is slower than full-year FY26 growth (14.6%/14.9%)",
+      ["F17", "F34"],
+    ],
+    [
+      "Volume growth of 15.9% YoY and FY26 revenue up 14.6% show demand",
+      ["N2", "F34"],
+    ],
+    ["Volumes rose 15.9% YoY in Q1FY27", ["N2"]],
+    [
+      "Growth for the latest quarter and the full FY26 period was 10.7% and 14.6% respectively",
+      ["F17", "F34"],
+    ],
+    ["Profit rose 6.1% QoQ", ["N3"]],
+    ["Down 23.6% over the past year", ["F21"]],
+    ["There is no forward P/E and no QoQ data", ["F7"]],
+    ["Moving forward, earnings may slow", ["F18"]],
+    ["A period-end CASA ratio of 38.10%", ["F30"]],
+  ])("accepts: %s", (point, evidence) =>
+    expect(mismatches(point, evidence)).toEqual([]),
+  );
+
+  it("counts as a failed check with feedback", () => {
+    const o = opening();
+    o.arguments[0] = {
+      point: "A forward P/E of 42.3x",
+      evidence: ["F7"],
+      strength: 3,
+    };
+    const { output, result } = verifyOpening(testPack, o);
+    expect(output.arguments[0]!.unverified).toBe(true);
+    expect(needsRegeneration(result)).toBe(true);
+    expect(verificationFeedback(result)).toContain(
+      '"forward" in arguments[0], but the pack\'s figure is trailing',
+    );
+  });
+});
+
+describe("what would change the view", () => {
+  const unanchored = (what_would_change_view: string[]) =>
+    verifyVerdict(testPack, verdict({ what_would_change_view })).result
+      .unanchored_conditions;
+
+  it("accepts the pack's current value with its ID", () =>
+    expect(unanchored(["ROE falls below its current 18.0% [F11]"])).toEqual(
+      [],
+    ));
+
+  it.each([
+    "Volumes fall for two more quarters",
+    "ROE falls below its current 18.0%", // no ID
+    "ROE falls [F11]", // no value
+    "ROE falls below 18.0% [F7]", // another fact's value
+  ])("sends back: %s", (t) => {
+    const { result } = verifyVerdict(
+      testPack,
+      verdict({ what_would_change_view: [t] }),
+    );
+    expect(result.unanchored_conditions).toEqual([t]);
+    expect(needsRegeneration(result)).toBe(true);
+    expect(verificationFeedback(result)).toContain(t);
+  });
+
+  it("checks numbers in why_it_stands too", () => {
+    const v = verdict();
+    v.decisive_factors[0]!.why_it_stands = "ROE was 25% before";
+    const { output, result } = verifyVerdict(testPack, v);
+    expect(result.unverified_numbers).toMatchObject([
+      { text: "25%", where: "decisive_factors[0]" },
+    ]);
+    expect(output.decisive_factors[0]!.unverified).toBe(true);
+  });
+});
+
 describe("close-score rule", () => {
   it.each([
     ["Favourable", 6, 5, "Neutral"],
@@ -218,7 +382,10 @@ describe("rebuttal and verdict", () => {
       testPack,
       verdict({
         summary: "Sell now",
-        what_would_change_view: ["P/E below 30x", "Volumes fall"],
+        what_would_change_view: [
+          "P/E below 30x",
+          "ROE falls below 18.0% [F11]",
+        ],
       }),
     );
     expect(v.result.banned_terms).toEqual(["Sell"]);

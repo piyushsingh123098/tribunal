@@ -62,7 +62,10 @@ export const rebuttalSchema = (opponentArguments: number) =>
     concessions: z.array(text),
   });
 
-const score = z.number().min(0).max(10);
+const score = z.number().min(1).max(10);
+
+/** How the other side's rebuttal left a factor. */
+export const REBUTTAL_EFFECTS = ["not_answered", "failed", "weakened"] as const;
 
 export const STANCES = ["Favourable", "Neutral", "Cautious"] as const;
 
@@ -72,7 +75,13 @@ export const verdictSchema = z.object({
   summary: words(90),
   decisive_factors: z
     .array(
-      z.object({ factor: text, favours: z.enum(["bull", "bear"]), evidence }),
+      z.object({
+        factor: text,
+        favours: z.enum(["bull", "bear"]),
+        evidence,
+        rebuttal_effect: z.enum(REBUTTAL_EFFECTS),
+        why_it_stands: words(50),
+      }),
     )
     .length(3),
   scores: z.object({ bull: score, bear: score }),

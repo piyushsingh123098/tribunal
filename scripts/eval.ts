@@ -2,11 +2,14 @@
  * Run the tribunal on the golden stocks (always fresh) and write
  * evals/results/<date>.md with automated checks and every report in full.
  *
- *   pnpm eval
+ *   pnpm eval                    Groq, falling back to Gemini
+ *   pnpm eval --provider groq    one provider for every agent, no fallback
  */
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { parseArgs } from "node:util";
 import { GOLDEN, type GoldenCase } from "@/evals/golden";
 import { PROMPT_VERSION } from "@/lib/agents/config";
+import { callLLM, callOnly, PROVIDER_NAMES } from "@/lib/agents/llm";
 import { runTribunal, type TribunalReport } from "@/lib/agents/tribunal";
 import type { Verification } from "@/lib/agents/verify";
 import { errorMessage } from "@/lib/data/errors";
@@ -18,6 +21,14 @@ import {
 } from "./tribunal-format";
 
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
+
+const { values: args } = parseArgs({
+  args: process.argv.slice(2).filter((a) => a !== "--"),
+  options: { provider: { type: "string" } },
+});
+const provider = PROVIDER_NAMES.find((p) => p === args.provider);
+if (args.provider && !provider)
+  throw new Error(`--provider must be one of: ${PROVIDER_NAMES.join(", ")}`);
 
 const RESULTS_DIR = "evals/results";
 /** Two openings, two rebuttals, one verdict. */
@@ -38,6 +49,69 @@ const leftover = (r: TribunalReport, f: (v: Verification) => number) =>
 const unverified = (r: TribunalReport) =>
   leftover(r, (v) => v.unverified_numbers.length);
 const banned = (r: TribunalReport) => leftover(r, (v) => v.banned_terms.length);
+
+/** "groq/openai/gpt-oss-120b x5": which model answered how many calls. */
+function modelsUsed(r: TribunalReport): string {
+  const calls = new Map<string, number>();
+  for (const u of r.usage) {
+    const key = `${u.provider}/${u.model}`;
+    calls.set(key, (calls.get(key) ?? 0) + 1);
+  }
+  return [...calls].map(([m, n]) => `${m} x${n}`).join(", ");
+}
+
+const checkerTokens = (r: TribunalReport) =>
+  sum(
+    r.usage.filter((u) => u.agent === "checker").map((u) => u.input + u.output),
+  );
+
+/** Every claim the qualifier or news check objected to, on either try. */
+function caughtCases(results: Result[]) {
+  return results.flatMap(({ golden, report }) =>
+    Object.entries(report?.verification ?? {}).flatMap(([step, last]) => {
+      const tries = last.first_attempt
+        ? [
+            { v: last.first_attempt, outcome: "first try, redone" },
+            { v: last, outcome: "kept, flagged" },
+          ]
+        : [{ v: last, outcome: "kept, flagged" }];
+      return tries.flatMap(({ v, outcome }) => [
+        ...v.qualifier_mismatches.map((m) => ({
+          check: "qualifier",
+          cells: [
+            golden.ticker,
+            step,
+            `"${m.text}", should be ${m.expected}`,
+            m.claim,
+            outcome,
+          ],
+        })),
+        ...v.news_checks
+          .filter((c) => c.verdict !== "supported")
+          .map((c) => ({
+            check: c.verdict,
+            cells: [
+              golden.ticker,
+              step,
+              `${c.verdict.replace("_", " ")} [${c.news.join(", ")}]: ${c.reason}`,
+              c.claim,
+              outcome,
+            ],
+          })),
+      ]);
+    }),
+  );
+}
+
+function caughtTable(results: Result[]): string {
+  const cases = caughtCases(results);
+  return cases.length
+    ? markdownTable(
+        ["Stock", "Step", "Problem", "Claim", "Outcome"],
+        cases.map((c) => c.cells.map((x) => x.replaceAll("|", "/"))),
+      )
+    : "None.";
+}
 
 /** Comparisons with peers or sector norms, which the pack has no data for. Admitting the gap is fine. */
 const PEER_CLAIM =
@@ -74,6 +148,9 @@ function resultPath(): string {
 function targetsTable(results: Result[]): string {
   const reports = results.flatMap((r) => (r.report ? [r.report] : []));
   const all = reports.flatMap(steps);
+  const tried = all.flatMap((v) =>
+    v.first_attempt ? [v.first_attempt, v] : [v],
+  );
   const firstTries = all.map((v) => v.first_attempt ?? v);
   const valid = sum(firstTries.map((v) => v.valid_citations));
   const removed = sum(firstTries.map((v) => v.removed_citations.length));
@@ -131,6 +208,34 @@ function targetsTable(results: Result[]): string {
         avgUnverified <= 1,
       ),
       row("Banned terms left", String(bannedLeft), "0", bannedLeft === 0),
+      [
+        "Wrong qualifiers (forward, QoQ, YTD...): caught / left",
+        `${sum(firstTries.map((v) => v.qualifier_mismatches.length))} / ${sum(all.map((v) => v.qualifier_mismatches.length))}`,
+        "-",
+        "",
+      ],
+      [
+        "News claims checked / not supported / partly / unchecked",
+        [
+          sum(tried.map((v) => v.news_checks.length)),
+          ...["not_supported", "partly", "unchecked"].map((verdict) =>
+            sum(
+              tried.map(
+                (v) =>
+                  v.news_checks.filter((c) => c.verdict === verdict).length,
+              ),
+            ),
+          ),
+        ].join(" / "),
+        "-",
+        "",
+      ],
+      [
+        "News check tokens per report",
+        `${Math.round(sum(reports.map(checkerTokens)) / Math.max(reports.length, 1))} of ${Math.round(sum(reports.map(totalTokens)) / Math.max(reports.length, 1))}`,
+        "-",
+        "",
+      ],
       row(
         "Different stances",
         [...stances].join(", ") || "none",
@@ -181,7 +286,7 @@ function summaryTable(results: Result[]): string {
             unverified(r),
             totalTokens(r),
             Math.round(r.durationMs / 1000),
-            [...new Set(r.usage.map((u) => u.provider))].join(" + "),
+            modelsUsed(r),
           ]
         : [
             golden.ticker,
@@ -218,7 +323,7 @@ function sideBySide(results: Result[]): string {
         row(`Factor ${i + 1}`, (v) => {
           const f = v.decisive_factors[i];
           return f
-            ? `${f.factor} [${f.evidence.join(", ")}] (${f.favours})`
+            ? `${f.factor} [${f.evidence.join(", ")}] (${f.favours}; rebuttal ${f.rebuttal_effect.replace("_", " ")}: ${f.why_it_stands})`
             : "-";
         }),
       ),
@@ -236,7 +341,7 @@ function render(results: Result[]): string {
   const tokens = sum(reports.map(totalTokens));
   return [
     `# Eval, prompts ${PROMPT_VERSION}`,
-    `Run ${new Date().toISOString()}. Total ${tokens} tokens, ${Math.round(tokens / (reports.length || 1))} per report on average.`,
+    `Run ${new Date().toISOString()}. Provider: ${provider ? `${provider} only` : "groq, then gemini"}. Total ${tokens} tokens, ${Math.round(tokens / (reports.length || 1))} per report on average.`,
     "## Targets",
     targetsTable(results),
     "## Reports",
@@ -245,6 +350,8 @@ function render(results: Result[]): string {
     sideBySide(results),
     "## What verification caught",
     caught.join("\n") || "Nothing.",
+    "## Claims the qualifier and news checks caught",
+    caughtTable(results),
     "## Full reports",
     ...reports.map(
       (r) => `### ${r.ticker}\n\n\`\`\`text\n${formatReport(r)}\n\`\`\``,
@@ -254,10 +361,11 @@ function render(results: Result[]): string {
 
 async function main() {
   const results: Result[] = [];
+  const llm = provider ? callOnly(provider) : callLLM;
   for (const [i, golden] of GOLDEN.entries()) {
     console.log(`[${i + 1}/${GOLDEN.length}] ${golden.ticker} (${golden.why})`);
     try {
-      const report = await runTribunal(golden.ticker, { force: true });
+      const report = await runTribunal(golden.ticker, { force: true, llm });
       console.log(
         `    ${report.status}: ${report.judge?.stance ?? "no verdict"}, ${totalTokens(report)} tokens, ${Math.round(report.durationMs / 1000)}s`,
       );

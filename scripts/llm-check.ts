@@ -18,7 +18,11 @@ import { textTable } from "./report";
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
 const CHECKS = [
-  { provider: groqProvider, model: GROQ.model, list: listGroqModels },
+  {
+    provider: groqProvider(GROQ.model),
+    model: GROQ.model,
+    list: listGroqModels,
+  },
   ...[GEMINI.model, GEMINI.backupModel].map((model) => ({
     provider: geminiProvider(model),
     model,

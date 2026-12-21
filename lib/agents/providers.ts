@@ -113,9 +113,12 @@ const groqReply = z.object({
   usage: z.object({ prompt_tokens: z.number(), completion_tokens: z.number() }),
 });
 
-export const groqProvider: LLMProvider = {
+export const groqProvider = (
+  model: string,
+  reasoning: "low" | "medium" = "low",
+): LLMProvider => ({
   name: "groq",
-  model: GROQ.model,
+  model,
   limits: GROQ.limits,
   async complete(req) {
     const body = await postJson(
@@ -123,11 +126,11 @@ export const groqProvider: LLMProvider = {
       "https://api.groq.com/openai/v1/chat/completions",
       { authorization: `Bearer ${getLlmEnv().GROQ_API_KEY}` },
       {
-        model: GROQ.model,
+        model,
         messages: [{ role: "system", content: req.system }, ...req.turns],
         temperature: req.temperature,
         max_completion_tokens: req.maxOutputTokens,
-        reasoning_effort: "low",
+        reasoning_effort: reasoning,
         response_format: { type: "json_object" },
       },
       req.signal,
@@ -138,7 +141,7 @@ export const groqProvider: LLMProvider = {
       usage: { input: usage.prompt_tokens, output: usage.completion_tokens },
     };
   },
-};
+});
 
 // ---------------------------------------------------------------- Gemini
 

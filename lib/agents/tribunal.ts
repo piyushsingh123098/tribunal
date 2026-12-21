@@ -4,8 +4,9 @@ import { errorMessage } from "@/lib/data/errors";
 import { buildDataPack, toPromptText, type DataPack } from "@/lib/data/pack";
 import { getAdminClient, type AdminClient } from "@/lib/db/server";
 import type { Database, Json } from "@/lib/db/types";
-import { PROMPT_VERSION, type AgentRole } from "./config";
-import { callLLM, type CallLLM } from "./llm";
+import { PROMPT_VERSION, type AgentRole, type LLMRole } from "./config";
+import { checkNewsClaims, type NewsClaim } from "./entailment";
+import { callChecker, callLLM, type CallLLM, type LLMResult } from "./llm";
 import { BEAR_SYSTEM } from "./prompts/bear";
 import { BULL_SYSTEM } from "./prompts/bull";
 import { JUDGE_SYSTEM } from "./prompts/judge";
@@ -26,6 +27,7 @@ import {
 } from "./schemas";
 import {
   needsRegeneration,
+  unsupportedNews,
   verificationFeedback,
   verifyOpening,
   verifyRebuttal,
@@ -48,7 +50,8 @@ export type StepVerification = Verification & {
 };
 
 export type CallUsage = {
-  agent: AgentRole;
+  /** "checker" is the news check on the agent whose round it is. */
+  agent: LLMRole;
   round: Round;
   provider: string;
   model: string;
@@ -102,6 +105,7 @@ export type TribunalOptions = {
   /** Injected in tests. */
   db?: AdminClient;
   llm?: CallLLM;
+  checker?: CallLLM;
 };
 
 type ReportRow = Database["public"]["Tables"]["reports"]["Row"];
@@ -125,12 +129,77 @@ type Step<T> = {
 
 type RunContext = {
   llm: CallLLM;
+  checker: CallLLM;
   emit: (e: TribunalEvent) => void;
   report: TribunalReport;
 };
 
 const problems = (v: Verification) =>
-  v.unverified_numbers.length + v.banned_terms.length + v.dropped_items;
+  v.unverified_numbers.length +
+  v.banned_terms.length +
+  v.qualifier_mismatches.length +
+  v.unanchored_conditions.length +
+  unsupportedNews(v).length +
+  v.dropped_items;
+
+/** The items of an output that carry evidence, whichever agent wrote it. */
+function citedItems(o: AgentOutput) {
+  if ("arguments" in o)
+    return o.arguments.map((item, i) => ({
+      item,
+      where: `arguments[${i}]`,
+      text: item.point,
+    }));
+  if ("rebuttals" in o)
+    return o.rebuttals.map((item, i) => ({
+      item,
+      where: `rebuttals[${i}]`,
+      text: item.counter,
+    }));
+  return o.decisive_factors.map((item, i) => ({
+    item,
+    where: `decisive_factors[${i}]`,
+    text: item.factor,
+  }));
+}
+
+/** The thesis or summary, resting on everything the output cites. */
+function proseClaim(o: AgentOutput): NewsClaim[] {
+  const evidence = [
+    ...new Set(citedItems(o).flatMap(({ item }) => item.evidence)),
+  ];
+  if ("thesis" in o) return [{ where: "thesis", text: o.thesis, evidence }];
+  if ("summary" in o) return [{ where: "summary", text: o.summary, evidence }];
+  return [];
+}
+
+/** Add the news check to a verified output, flagging every claim it doesn't fully support. */
+async function withNewsCheck<T extends AgentOutput>(
+  ctx: RunContext,
+  { output, result }: Verified<T>,
+  onCall: (r: LLMResult<unknown>) => void,
+): Promise<Verified<T>> {
+  const { checks, call } = await checkNewsClaims(
+    ctx.report.pack,
+    [
+      ...citedItems(output).map(({ item, where, text }) => ({
+        where,
+        text,
+        evidence: item.evidence,
+      })),
+      ...proseClaim(output),
+    ],
+    ctx.checker,
+  );
+  if (call) onCall(call);
+  const doubtful = new Set(
+    checks.filter((c) => c.verdict !== "supported").map((c) => c.where),
+  );
+  const flagged = structuredClone(output);
+  for (const { item, where } of citedItems(flagged))
+    if (doubtful.has(where)) item.unverified = true;
+  return { output: flagged, result: { ...result, news_checks: checks } };
+}
 
 /**
  * Call one agent and verify its answer. Bad numbers, banned words or too few
@@ -145,10 +214,9 @@ async function runStep<T extends AgentOutput>(
   const { emit, report } = ctx;
   emit({ type: "agent_started", agent, round });
 
-  const ask = async (user: string): Promise<Verified<T>> => {
-    const r = await ctx.llm({ role: agent, system, user, schema });
+  const record = (who: LLMRole, r: LLMResult<unknown>) =>
     report.usage.push({
-      agent,
+      agent: who,
       round,
       provider: r.provider,
       model: r.model,
@@ -157,7 +225,10 @@ async function runStep<T extends AgentOutput>(
       latency_ms: r.latencyMs,
       invalid_replies: r.invalidReplies,
     });
-    return verify(r.data);
+  const ask = async (user: string): Promise<Verified<T>> => {
+    const r = await ctx.llm({ role: agent, system, user, schema });
+    record(agent, r);
+    return withNewsCheck(ctx, verify(r.data), (c) => record("checker", c));
   };
   const isBad = (v: Verified<T>) =>
     needsRegeneration(v.result) || items(v.output) < minItems;
@@ -197,7 +268,9 @@ async function runStep<T extends AgentOutput>(
     throw new Error("no argument with a valid citation");
   report.verification[`${agent}.${round}`] = {
     ...best.result,
-    warnings: isBad(best),
+    warnings:
+      isBad(best) ||
+      best.result.news_checks.some((c) => c.verdict !== "supported"),
     ...(first ? { first_attempt: first } : {}),
   };
   emit({ type: "agent_done", agent, round, output: best.output });
@@ -377,7 +450,7 @@ export async function runTribunal(
   ticker: string,
   options: TribunalOptions = {},
 ): Promise<TribunalReport> {
-  const { force = false, llm = callLLM } = options;
+  const { force = false, llm = callLLM, checker = callChecker } = options;
   const emit = options.onEvent ?? (() => {});
   const db = options.db ?? getAdminClient();
   const start = Date.now();
@@ -400,7 +473,7 @@ export async function runTribunal(
     durationMs: 0,
     errors: [],
   };
-  const ctx: RunContext = { llm, emit, report };
+  const ctx: RunContext = { llm, checker, emit, report };
 
   try {
     const cached = force ? null : await findCached(db, pack);

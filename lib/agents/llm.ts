@@ -5,8 +5,9 @@ import {
   EXPECTED_OUTPUT_TOKENS,
   GEMINI,
   MAX_OUTPUT_TOKENS,
+  GROQ,
   TEMPERATURE,
-  type AgentRole,
+  type LLMRole,
 } from "./config";
 import {
   LLMInvalidOutputError,
@@ -25,7 +26,7 @@ import {
 import { normalizeText } from "./text";
 
 export type LLMCall<T> = {
-  role: AgentRole;
+  role: LLMRole;
   system: string;
   user: string;
   schema: z.ZodType<T>;
@@ -212,11 +213,29 @@ export function createLLM({
   };
 }
 
+const CHAINS = {
+  groq: [groqProvider(GROQ.model)],
+  gemini: [geminiProvider(GEMINI.model), geminiProvider(GEMINI.backupModel)],
+};
+export type ProviderName = keyof typeof CHAINS;
+export const PROVIDER_NAMES = Object.keys(CHAINS) as ProviderName[];
+
+/** One provider with no fallback to the other, so eval runs stay comparable. */
+export const callOnly = (name: ProviderName): CallLLM =>
+  createLLM({ providers: CHAINS[name] });
+
 /** Groq first, then Gemini and its backup model. */
 export const callLLM: CallLLM = createLLM({
-  providers: [
-    groqProvider,
-    geminiProvider(GEMINI.model),
-    geminiProvider(GEMINI.backupModel),
-  ],
+  providers: [...CHAINS.groq, ...CHAINS.gemini],
+});
+
+/** Last resort for the news check. At low reasoning it waved through known misreadings. */
+const SMALL_GROQ = groqProvider(GROQ.smallModel, "medium");
+
+/** For the news check: the cheapest models, whichever provider runs the debate. */
+export const callChecker: CallLLM = createLLM({
+  providers: [...CHAINS.gemini, SMALL_GROQ],
+});
+export const callCheckerFallback: CallLLM = createLLM({
+  providers: [SMALL_GROQ],
 });

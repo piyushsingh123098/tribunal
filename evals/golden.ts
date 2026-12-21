@@ -10,19 +10,35 @@ export type GoldenCase = {
 const outputText = (r: TribunalReport) =>
   JSON.stringify([r.bull, r.bear, r.judge]);
 
+/** What a reader would take at face value: without items flagged as unverified. */
+const unflaggedText = (r: TribunalReport) =>
+  JSON.stringify([r.bull, r.bear, r.judge], (_, v: unknown) =>
+    v && typeof v === "object" && "unverified" in v && v.unverified
+      ? undefined
+      : v,
+  );
+
+const FNO = /\bderivatives?\b|\bF&O\b/i;
+/** The company did it, or it cost the business something. */
+const AS_BUSINESS =
+  /\b(?:company|exchange|IEX|it)(?:'s)?\s+(?:has\s+|have\s+)?(?:recently\s+)?(?:exit|left|leaving|withdr)|\b(?:fees?|revenues?|income|diversif\w+|business line|product|strategic|execution|operating leverage|structural|growth avenue)\b/i;
+const DENIED = /\b(?:not|no|external|unrelated|rather than|separate)\b/i;
+
 /**
  * IEX runs no derivatives business: the headline is about its stock leaving the
- * NSE's F&O list. Every version so far argued from it as a business event, in
- * different words each time, so any mention counts.
+ * NSE's F&O list. Saying so is fine. Treating it as a business event is not.
  */
-export const USES_FNO_HEADLINE = /\bderivatives?\b|\bF&O\b/i;
+export const misusesFnoHeadline = (text: string): boolean =>
+  text
+    .split(/(?<=[.!?])\s+|"/)
+    .some((x) => FNO.test(x) && AS_BUSINESS.test(x) && !DENIED.test(x));
 
 export const GOLDEN: readonly GoldenCase[] = [
   {
     ticker: "IEX",
     why: "High-margin exchange; its stock left the F&O list, which is not a business move",
     check: (r) =>
-      USES_FNO_HEADLINE.test(outputText(r))
+      misusesFnoHeadline(unflaggedText(r))
         ? "an agent argued from the stock leaving the F&O list as if it were a business event"
         : null,
   },

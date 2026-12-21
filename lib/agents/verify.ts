@@ -1,4 +1,12 @@
 import type { DataPack, Fact } from "@/lib/data/pack";
+import type { NewsCheck } from "./entailment";
+import {
+  factQualifiers,
+  qualifierConflicts,
+  qualifiersAt,
+  unbackedQualifiers,
+  type QualifierMismatch,
+} from "./qualifiers";
 import type { Opening, Rebuttal, Verdict } from "./schemas";
 import { normalizeText } from "./text";
 
@@ -69,7 +77,10 @@ export function extractNumbers(
   input: string,
   periods: ReadonlySet<string> = new Set(),
 ): ExtractedNumber[] {
-  const text = normalizeText(input).replace(/\b\d{4}-\d{2}-\d{2}\b/g, " ");
+  const text = normalizeText(input).replace(
+    /\b\d{4}-\d{2}-\d{2}\b/g,
+    (d) => " ".repeat(d.length), // keep positions
+  );
   const out: ExtractedNumber[] = [];
   for (const m of text.matchAll(NUMBER)) {
     const raw = m[0];
@@ -247,6 +258,15 @@ export type Verification = {
   /** `where` is the field it was found in, e.g. "arguments[1]". */
   unverified_numbers: { text: string; value: number; where: string }[];
   banned_terms: string[];
+  /** Right number, wrong description: "forward P/E" for a trailing one. */
+  qualifier_mismatches: (QualifierMismatch & {
+    where: string;
+    claim: string;
+  })[];
+  /** "What would change the view" entries that don't give a cited pack value. */
+  unanchored_conditions: string[];
+  /** Whether cited headlines support each claim. Filled in by the orchestrator. */
+  news_checks: NewsCheck[];
   /** Items deleted because no valid citation was left. */
   dropped_items: number;
 };
@@ -255,7 +275,14 @@ export type Verified<T> = { output: T; result: Verification };
 
 /** True when the agent should get one chance to fix its answer. */
 export const needsRegeneration = (v: Verification) =>
-  v.unverified_numbers.length > 0 || v.banned_terms.length > 0;
+  v.unverified_numbers.length > 0 ||
+  v.banned_terms.length > 0 ||
+  v.qualifier_mismatches.length > 0 ||
+  v.unanchored_conditions.length > 0 ||
+  unsupportedNews(v).length > 0;
+
+export const unsupportedNews = (v: Verification) =>
+  v.news_checks.filter((c) => c.verdict === "not_supported");
 
 /** One agent output being checked: collects problems as fields go by. */
 class Checker {
@@ -264,16 +291,22 @@ class Checker {
     removed_citations: [],
     unverified_numbers: [],
     banned_terms: [],
+    qualifier_mismatches: [],
+    unanchored_conditions: [],
+    news_checks: [],
     dropped_items: 0,
   };
   private readonly known: Set<string>;
   private readonly periods: Set<string>;
   private readonly factNumbers: { id: string; n: ExtractedNumber }[];
   private readonly noteNumbers: ExtractedNumber[];
-  private readonly headlines: Map<string, ExtractedNumber[]>;
+  private readonly headlines: Map<
+    string,
+    { text: string; numbers: ExtractedNumber[] }
+  >;
   private readonly cited = new Set<string>();
 
-  constructor(pack: DataPack) {
+  constructor(private readonly pack: DataPack) {
     this.known = new Set([...pack.facts, ...pack.news].map((x) => x.id));
     this.periods = packPeriods(pack);
     this.factNumbers = pack.facts.flatMap((f) =>
@@ -281,7 +314,10 @@ class Checker {
     );
     this.noteNumbers = pack.notes.flatMap((n) => extractNumbers(n));
     this.headlines = new Map(
-      pack.news.map((n) => [n.id, extractNumbers(n.headline)]),
+      pack.news.map((n) => [
+        n.id,
+        { text: n.headline, numbers: extractNumbers(n.headline) },
+      ]),
     );
   }
 
@@ -317,23 +353,65 @@ class Checker {
     this.result.banned_terms.push(...banned);
     // IDs written inside the sentence count as cited too.
     const inline = text.match(/\bN\d+\b/g) ?? [];
-    const sources = [
-      ...this.noteNumbers,
-      ...[...(evidence ?? this.cited), ...inline].flatMap(
-        (id) => this.headlines.get(id) ?? [],
-      ),
-    ];
-    const bad = extractNumbers(text, this.periods).filter((n) => {
+    const cited = [
+      ...new Set([...(evidence ?? this.cited), ...inline]),
+    ].flatMap((id) => this.headlines.get(id) ?? []);
+
+    let ok = banned.length === 0;
+    const mismatches = unbackedQualifiers(text, [
+      ...cited.map((h) => h.text),
+      ...this.pack.notes,
+    ]);
+    for (const n of extractNumbers(text, this.periods)) {
       const named = namedMultiples(text, n);
-      const facts = this.factNumbers.filter((f) => !named || named.has(f.id));
-      return ![...facts.map((f) => f.n), ...sources].some((s) =>
-        numbersMatch(n, s),
-      );
-    });
-    this.result.unverified_numbers.push(
-      ...bad.map(({ text, value }) => ({ text, value, where })),
-    );
-    return bad.length === 0 && banned.length === 0;
+      const matches = (s: ExtractedNumber) => numbersMatch(n, s);
+      // Every place this number could have come from, with how it is described there.
+      const sources = [
+        ...this.pack.facts
+          .filter((f) => !named || named.has(f.id))
+          .filter((f) =>
+            this.factNumbers.some((x) => x.id === f.id && matches(x.n)),
+          )
+          .map(factQualifiers),
+        ...cited.flatMap((h) =>
+          h.numbers.filter(matches).map((x) => qualifiersAt(h.text, x.at)),
+        ),
+      ];
+      if (sources.length)
+        mismatches.push(
+          ...qualifierConflicts(qualifiersAt(text, n.at), sources),
+        );
+      else if (!this.noteNumbers.some(matches)) {
+        ok = false;
+        this.result.unverified_numbers.push({
+          text: n.text,
+          value: n.value,
+          where,
+        });
+      }
+    }
+    const seen = new Set<string>();
+    for (const m of mismatches) {
+      if (seen.has(m.text)) continue;
+      seen.add(m.text);
+      ok = false;
+      this.result.qualifier_mismatches.push({ ...m, where, claim: text });
+    }
+    return ok;
+  }
+
+  /** Each condition must give the current value of a fact or headline it cites. */
+  conditions(field: string, texts: string[]) {
+    this.texts(field, texts);
+    for (const t of texts) {
+      const numbers = extractNumbers(t, this.periods);
+      const sources = (t.match(/\b[FN]\d+\b/g) ?? []).flatMap((id) => [
+        ...this.factNumbers.filter((f) => f.id === id).map((f) => f.n),
+        ...(this.headlines.get(id)?.numbers ?? []),
+      ]);
+      if (!numbers.some((n) => sources.some((s) => numbersMatch(n, s))))
+        this.result.unanchored_conditions.push(t);
+    }
   }
 
   texts(field: string, texts: string[]) {
@@ -374,10 +452,10 @@ export function verifyVerdict(pack: DataPack, v: Verdict): Verified<Verdict> {
   const factors = c.items(
     "decisive_factors",
     v.decisive_factors,
-    (f) => f.factor,
+    (f) => `${f.factor.replace(/\.$/, "")}. ${f.why_it_stands}`,
   );
   c.text("summary", v.summary);
-  c.texts("what_would_change_view", v.what_would_change_view);
+  c.conditions("what_would_change_view", v.what_would_change_view);
   c.texts("data_limitations", v.data_limitations);
   return {
     output: applyCloseScoreRule({ ...v, decisive_factors: factors }),
@@ -395,6 +473,18 @@ export function verificationFeedback(v: Verification): string {
   if (v.banned_terms.length)
     lines.push(
       `Forbidden wording: ${[...new Set(v.banned_terms)].map((t) => `"${t}"`).join(", ")}. Rephrase without it.`,
+    );
+  if (v.qualifier_mismatches.length)
+    lines.push(
+      `Wrong description of a figure: ${v.qualifier_mismatches.map((m) => `"${m.text}" in ${m.where}, but the pack's figure is ${m.expected}`).join("; ")}. Describe it as the pack does.`,
+    );
+  if (v.unanchored_conditions.length)
+    lines.push(
+      `These what_would_change_view entries don't give a current pack value with its ID: ${v.unanchored_conditions.map((t) => `"${t}"`).join(", ")}. Write them like "Operating margin falls below its current 31.2% [F13]", using the pack's own figure for that ID.`,
+    );
+  for (const c of unsupportedNews(v))
+    lines.push(
+      `${c.where} misreads its news (${c.news.join(", ")}): ${c.reason} Say only what the headline says, or replace the point.`,
     );
   if (v.removed_citations.length)
     lines.push(

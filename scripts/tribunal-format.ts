@@ -78,12 +78,21 @@ function verdictLines(r: TribunalReport): string[] {
     wrap(v.summary),
     "",
     "Decisive factors:",
-    ...v.decisive_factors.map((f, i) =>
+    ...v.decisive_factors.flatMap((f, i) => [
       wrap(
         `${f.factor} [${f.evidence.join(", ")}] favours ${f.favours}${flag(f.unverified)}`,
         `  ${i + 1}. `,
       ),
-    ),
+      // Reports saved before prompts v6 don't have these.
+      ...(f.rebuttal_effect
+        ? [
+            wrap(
+              `rebuttal ${f.rebuttal_effect.replace("_", " ")}: ${f.why_it_stands}`,
+              "     ",
+            ),
+          ]
+        : []),
+    ]),
     "Would change the view:",
     ...v.what_would_change_view.map((t) => wrap(t, "  - ")),
     "Data limitations:",
@@ -101,6 +110,18 @@ export function verificationLines(r: TribunalReport): string[] {
       [
         ...x.unverified_numbers.map((n) => `number "${n.text}" in ${n.where}`),
         ...x.banned_terms.map((t) => `banned term "${t}"`),
+        ...(x.qualifier_mismatches ?? []).map(
+          (m) => `"${m.text}" in ${m.where}, should be ${m.expected}`,
+        ),
+        ...(x.unanchored_conditions ?? []).map(
+          (t) => `no cited pack value in "${t}"`,
+        ),
+        ...(x.news_checks ?? [])
+          .filter((c) => c.verdict !== "supported")
+          .map(
+            (c) =>
+              `news ${c.verdict.replace("_", " ")} in ${c.where} [${c.news.join(", ")}] (${c.reason})`,
+          ),
         ...x.removed_citations.map((c) => `removed citation ${c}`),
         ...(x.dropped_items
           ? [`dropped ${x.dropped_items} uncited item(s)`]

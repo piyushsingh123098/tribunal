@@ -152,7 +152,7 @@ describe("provider errors", () => {
       Response.json(body, { status, headers }),
     );
     try {
-      return await groqProvider
+      return await groqProvider("m")
         .complete({
           system: "",
           turns: [],

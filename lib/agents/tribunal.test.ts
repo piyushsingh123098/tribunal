@@ -4,7 +4,11 @@ import type { AdminClient } from "@/lib/db/server";
 import { opening, rebuttal, testPack, verdict } from "./__fixtures__";
 import { LLMUnavailableError } from "./errors";
 import type { CallLLM, LLMCall } from "./llm";
-import { runTribunal, type TribunalEvent } from "./tribunal";
+import {
+  runTribunal,
+  type TribunalEvent,
+  type TribunalOptions,
+} from "./tribunal";
 
 vi.mock("@/lib/data/pack", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/data/pack")>()),
@@ -54,7 +58,7 @@ type Kind = `${"bull" | "bear"}.${"opening" | "rebuttal"}` | "judge";
 const kindOf = (call: LLMCall<unknown>): Kind =>
   call.role === "judge"
     ? "judge"
-    : `${call.role}.${call.system.includes('"rebuttals"') ? "rebuttal" : "opening"}`;
+    : `${call.role as "bull" | "bear"}.${call.system.includes('"rebuttals"') ? "rebuttal" : "opening"}`;
 
 /** LLM that answers cleanly unless told otherwise; queues are per agent step. */
 function fakeLLM(overrides: Partial<Record<Kind, unknown[]>> = {}) {
@@ -83,14 +87,42 @@ function fakeLLM(overrides: Partial<Record<Kind, unknown[]>> = {}) {
   return { llm, calls };
 }
 
+/** News check that supports everything unless a claim's text matches `reject`. */
+const fakeChecker =
+  (
+    reject?: RegExp,
+    verdict: "not_supported" | "partly" = "not_supported",
+  ): CallLLM =>
+  async (call) => {
+    const claims = call.user.match(/^CLAIM \d+: .*$/gm) ?? [];
+    return {
+      data: call.schema.parse({
+        results: claims.map((c, claim) => ({
+          claim,
+          verdict: reject?.test(c) ? verdict : "supported",
+          added_fact: "something",
+          reason: "because",
+        })),
+      }),
+      provider: "fake",
+      model: "small",
+      usage: { input: 50, output: 5 },
+      latencyMs: 1,
+      invalidReplies: 0,
+    };
+  };
+
 const badOpening = () => opening({ thesis: "The sector trades at 25x." });
+
+const run = (options: TribunalOptions) =>
+  runTribunal("TEST", { checker: fakeChecker(), ...options });
 
 describe("runTribunal", () => {
   it("runs both rounds and the verdict, saves, and reports each step", async () => {
     const { db, rows } = fakeDb();
     const { llm, calls } = fakeLLM();
     const events: TribunalEvent[] = [];
-    const r = await runTribunal("TEST", {
+    const r = await run({
       db,
       llm,
       onEvent: (e) => events.push(e),
@@ -114,9 +146,12 @@ describe("runTribunal", () => {
       status: "completed",
       bull: { opening: opening(), rebuttal: rebuttal() },
       judge: { stance: "Neutral" },
-      model_info: { models: ["fake/m"] },
+      model_info: { models: ["fake/m", "fake/small"] },
     });
-    expect(rows[0]!.usage).toHaveLength(5);
+    // 5 debate calls, plus a news check for each side's two rounds (they cite N2).
+    expect(r.usage.filter((u) => u.agent !== "checker")).toHaveLength(5);
+    expect(r.usage.filter((u) => u.agent === "checker")).toHaveLength(4);
+    expect(rows[0]!.usage).toHaveLength(9);
 
     const types = events.map((e) => e.type);
     expect(types[0]).toBe("pack_ready");
@@ -129,19 +164,19 @@ describe("runTribunal", () => {
   it("returns the cached report unless forced or the snapshot changed", async () => {
     const { db, rows } = fakeDb();
     const { llm, calls } = fakeLLM();
-    await runTribunal("TEST", { db, llm });
-    const again = await runTribunal("TEST", { db, llm });
+    await run({ db, llm });
+    const again = await run({ db, llm });
     expect(again).toMatchObject({ cached: true, id: "r1" });
     expect(again.judge).toEqual(verdict());
     expect(calls).toHaveLength(5);
 
-    await runTribunal("TEST", { db, llm, force: true });
+    await run({ db, llm, force: true });
     expect(calls).toHaveLength(10);
     vi.mocked(buildDataPack).mockResolvedValue({
       ...testPack,
       asOf: "2026-12-22",
     });
-    await runTribunal("TEST", { db, llm });
+    await run({ db, llm });
     expect(calls).toHaveLength(15);
     expect(rows).toHaveLength(3);
   });
@@ -149,7 +184,7 @@ describe("runTribunal", () => {
   it("regenerates once with feedback and completes cleanly if fixed", async () => {
     const { db } = fakeDb();
     const { llm, calls } = fakeLLM({ "bull.opening": [badOpening()] });
-    const r = await runTribunal("TEST", { db, llm });
+    const r = await run({ db, llm });
     const bull = calls.filter((c) => c.kind === "bull.opening");
     expect(bull).toHaveLength(2);
     expect(bull[1]!.user).toContain('"25x" (thesis)');
@@ -166,11 +201,11 @@ describe("runTribunal", () => {
     const bad = opening();
     bad.arguments[0]!.point = "ROE is 25%.";
     const { llm, calls } = fakeLLM({ "bear.opening": [bad, bad] });
-    const r = await runTribunal("TEST", { db, llm });
+    const r = await run({ db, llm });
     expect(calls.filter((c) => c.kind === "bear.opening")).toHaveLength(2);
     expect(r.status).toBe("completed_with_warnings");
     expect(r.bear.opening!.arguments[0]!.unverified).toBe(true);
-    expect((await runTribunal("TEST", { db, llm })).cached).toBe(false);
+    expect((await run({ db, llm })).cached).toBe(false);
   });
 
   it("keeps the first answer when the second try fails outright", async () => {
@@ -178,7 +213,7 @@ describe("runTribunal", () => {
     const { llm } = fakeLLM({
       "bull.opening": [badOpening(), new LLMUnavailableError("x", "down")],
     });
-    const r = await runTribunal("TEST", { db, llm });
+    const r = await run({ db, llm });
     expect(r.status).toBe("completed_with_warnings");
     expect(r.bull.opening!.thesis).toContain("25x");
   });
@@ -188,7 +223,7 @@ describe("runTribunal", () => {
     const uncited = opening();
     uncited.arguments.forEach((a) => (a.evidence = ["F99"]));
     const { llm } = fakeLLM({ "bull.opening": [uncited] });
-    const r = await runTribunal("TEST", { db, llm });
+    const r = await run({ db, llm });
     expect(r.status).toBe("completed");
     expect(r.bull.opening!.arguments).toHaveLength(3);
   });
@@ -204,7 +239,7 @@ describe("runTribunal", () => {
       const { llm, calls } = fakeLLM({
         [kind]: [new LLMUnavailableError("x", "down")],
       });
-      const r = await runTribunal("TEST", { db, llm });
+      const r = await run({ db, llm });
       expect(r).toMatchObject({ status: "failed", judge: null, id: "r1" });
       expect(r.errors[0]).toContain("x: down");
       expect(calls).toHaveLength(expectedCalls);
@@ -215,8 +250,60 @@ describe("runTribunal", () => {
 
   it("still returns the report when the database is down", async () => {
     const { db } = fakeDb([], true);
-    const r = await runTribunal("TEST", { db, llm: fakeLLM().llm });
+    const r = await run({ db, llm: fakeLLM().llm });
     expect(r).toMatchObject({ status: "completed", id: null });
     expect(r.errors[0]).toContain("db down");
+  });
+
+  it("redoes an answer whose news claim is not supported, and flags it if it stays", async () => {
+    const { db } = fakeDb();
+    const { llm, calls } = fakeLLM();
+    const r = await run({ db, llm, checker: fakeChecker(/Volumes rose/) });
+    const bull = calls.filter((c) => c.kind === "bull.opening");
+    expect(bull).toHaveLength(2);
+    expect(bull[1]!.user).toContain(
+      "arguments[2] misreads its news (N2): because",
+    );
+    expect(r.bull.opening!.arguments.map((a) => a.unverified)).toEqual([
+      undefined,
+      undefined,
+      true,
+    ]);
+    expect(r.status).toBe("completed_with_warnings");
+  });
+
+  it("checks the thesis and summary against everything the answer cites", async () => {
+    const { db } = fakeDb();
+    const { llm } = fakeLLM();
+    const r = await run({ db, llm });
+    expect(
+      r.verification["bull.opening"]!.news_checks.map((c) => c.where),
+    ).toContain("thesis");
+  });
+
+  it("flags a partly supported claim without redoing it", async () => {
+    const { db } = fakeDb();
+    const { llm, calls } = fakeLLM();
+    const checker = fakeChecker(/Volumes rose/, "partly");
+    const r = await run({ db, llm, checker });
+    expect(calls).toHaveLength(5);
+    expect(r.bull.opening!.arguments[2]!.unverified).toBe(true);
+    expect(r.status).toBe("completed_with_warnings");
+  });
+
+  it("treats claims as unproven when the news check can't run", async () => {
+    const { db } = fakeDb();
+    const { llm, calls } = fakeLLM();
+    const r = await run({
+      db,
+      llm,
+      checker: () => Promise.reject(new LLMUnavailableError("x", "down")),
+    });
+    expect(calls).toHaveLength(5);
+    expect(r.verification["bull.opening"]!.news_checks).toMatchObject([
+      { where: "arguments[2]", news: ["N2"], verdict: "unchecked" },
+      { where: "thesis", news: ["N2"], verdict: "unchecked" },
+    ]);
+    expect(r.bull.opening!.arguments[2]!.unverified).toBe(true);
   });
 });

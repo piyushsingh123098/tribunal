@@ -15,9 +15,48 @@ Numbers cover the five golden stocks.
 | IEX F&O headline read as a business event | yes | yes | **yes** |
 | Tokens per report | 16,206 | 13,484 | 15,536 |
 
+## Phase 2.1 (v5 to v7)
+
+All on Gemini only, because Groq's daily tokens were used up. Gemini runs are not comparable with the Groq runs above. One run each, so small differences are noise.
+
+| | v4 baseline | v4 + qualifiers | v5 + news check | v6 + Judge | v7 news check fixed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Results file | `2026-12-21-4.md` | `2026-12-21-5.md` | `2026-12-21-6.md` | `2026-12-22.md` | `2026-12-22-2.md` |
+| Outputs that fit the schema | 25/25 | 25/25 | 25/25 | 25/25 | 25/25 |
+| Unverified numbers left, per report | 0.0 | 0.0 | 0.0 | 0.2 | 0.2 |
+| Wrong qualifiers caught | - | 0 | 0 | 0 | 0 |
+| News claims checked | - | - | 43 | 40 | 39 |
+| Not supported / partly | - | - | 5 / 5 | 8 / 5 | 2 / 2 |
+| News check tokens per report | - | - | 4,991 | 4,928 | 4,960 |
+| Tokens per report | 16,710 | 17,289 | 23,732 | 24,017 | 21,842 |
+
+### v7 (2026-12-22): news check fixes
+
+- **The checker sees each claim's cited facts and the pack notes.** In v5 and v6 it saw only headlines, so it objected to figures such as "a dividend yield of 5.3%". Most of those flags were false alarms.
+- **The thesis and summary are checked too.** They carry no citations, and v5's Bear thesis said "structural derivatives exit pressures" unchecked.
+- **The fallback model (gpt-oss-20b) restates the headline first and reasons more.** Before that it passed four known F&O misreadings when Gemini was down. It now catches them, but raises false alarms on some fair claims.
+- `evals/entailment-cases.ts`: Gemini 13/14 on the last run.
+- Regression: ICICIBANK's verdict didn't mention the bank notes, which every earlier Gemini run did.
+- The IEX check in `golden.ts` now fails on treating the F&O exit as a business event, not on any mention of it. It still fails v1, v2, v3 and v5.
+
+### v6 (2026-12-22): Judge
+
+- Each decisive factor says how the opposing rebuttal left it (not answered, failed, weakened) and why it still stands.
+- New score anchors. Scores in the first run: 8-4, 4-6, 8-6, 4-7, 5-5.
+- "What would change the view" must give a current pack value with its ID. Code checks it. No entry has failed.
+
+### v5 (2026-12-21): news check
+
+- A small model checks every cited news claim, in one call per answer. Not supported: redo once. Partly: flagged.
+- The F&O headline is back in the pack, so v4's exclusion rule is gone.
+
+### Qualifier check (2026-12-21, no prompt change)
+
+- Code compares trailing/forward, YoY/QoQ/YTD, quarter/full year and average/period-end with the pack. Live evals haven't triggered it yet. Replaying 22 stored reports found 6 real mistakes (v1: 3, v2: 1, v3: 2) and 1 false alarm, since fixed.
+
 ## v4 (2026-12-21)
 
-**Full five-stock eval still to run**: Groq's daily tokens were used up.
+Baseline eval on Gemini: `2026-12-21-4.md`.
 
 - **Share-listing headlines are left out of the pack** (`isShareListingChange`). Only 1 of 545 stored headlines matches: IEX leaving the F&O list. Labelling it was tried first and wasn't reliable: on gpt-oss-20b the misreading appeared in 2 of 5 Bear openings without the label and 1 of 5 with it. gpt-oss-120b was clean in its single labelled run.
 - **Close scores are Neutral.** Code records a lead of one point or less as Neutral and keeps the Judge's own call in `stance_before_close_score_rule`. The Judge prompt says so. Applied to v3, only ITC changes (Favourable 6-5 becomes Neutral).

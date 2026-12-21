@@ -101,12 +101,33 @@ export const verdict = (over: Partial<Verdict> = {}): Verdict => ({
   confidence: "medium",
   summary: "Good returns, but a P/E of 42.3x leaves little room.",
   decisive_factors: [
-    { factor: "ROE of 18.0%", favours: "bull", evidence: ["F11"] },
-    { factor: "P/E of 42.3x", favours: "bear", evidence: ["F7"] },
-    { factor: "Low debt", favours: "bull", evidence: ["F15"] },
+    {
+      factor: "ROE of 18.0%",
+      favours: "bull",
+      evidence: ["F11"],
+      rebuttal_effect: "failed",
+      why_it_stands: "The rebuttal cited no evidence against it.",
+    },
+    {
+      factor: "P/E of 42.3x",
+      favours: "bear",
+      evidence: ["F7"],
+      rebuttal_effect: "weakened",
+      why_it_stands: "Growth explains part of it, not all.",
+    },
+    {
+      factor: "Low debt",
+      favours: "bull",
+      evidence: ["F15"],
+      rebuttal_effect: "not_answered",
+      why_it_stands: "The Bear never addressed it.",
+    },
   ],
   scores: { bull: 6, bear: 6 },
-  what_would_change_view: ["Volumes fall", "ROE drops below 18.0%"],
+  what_would_change_view: [
+    "P/E falls below its current 42.3x [F7]",
+    "ROE drops below 18.0% [F11]",
+  ],
   data_limitations: ["EV/EBITDA is missing"],
   ...over,
 });

@@ -40,7 +40,7 @@ ${REBUTTAL_SHAPE}`;
 // ---------------------------------------------------------------- compact rendering
 
 const cite = (ids: string[], unverified?: true) =>
-  `[${ids.join(",")}]${unverified ? " (contains an unverified number)" : ""}`;
+  `[${ids.join(",")}]${unverified ? " (failed a check)" : ""}`;
 
 export function renderOpening(side: Side, o: Opening): string {
   return [
