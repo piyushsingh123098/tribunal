@@ -1,0 +1,150 @@
+/** Plain-text rendering of a tribunal report for the terminal and eval files. */
+import type { Rebuttal } from "@/lib/agents/schemas";
+import type { SideCase, TribunalReport } from "@/lib/agents/tribunal";
+
+const WIDTH = 92;
+
+/** Word-wrap with a first-line prefix and a hanging indent. */
+function wrap(text: string, first = "", rest = " ".repeat(first.length)) {
+  const lines: string[] = [];
+  let line = first;
+  let empty = true;
+  for (const word of text.split(/\s+/)) {
+    if (!empty && line.length + word.length + 1 > WIDTH) {
+      lines.push(line);
+      line = rest;
+      empty = true;
+    }
+    line += (empty ? "" : " ") + word;
+    empty = false;
+  }
+  return [...lines, line].join("\n");
+}
+
+const flag = (unverified?: true) => (unverified ? "  (!) unverified" : "");
+const heading = (s: string) => `\n${s}\n${"-".repeat(s.length)}`;
+
+export const totalTokens = (r: TribunalReport) =>
+  r.usage.reduce((sum, u) => sum + u.input + u.output, 0);
+
+function sideLines(name: string, c: SideCase, opponent: string): string[] {
+  const lines = [heading(name)];
+  if (!c.opening) return [...lines, "(no opening: the agent failed)"];
+  const o = c.opening;
+  lines.push(
+    wrap(o.thesis, "Thesis: ", "  "),
+    `Confidence: ${o.confidence}`,
+    "",
+  );
+  o.arguments.forEach((a, i) =>
+    lines.push(
+      wrap(
+        `${a.point} [${a.evidence.join(", ")}] strength ${a.strength}/5${flag(a.unverified)}`,
+        `  ${i + 1}. `,
+      ),
+    ),
+  );
+  lines.push("", wrap(o.weakest_point_of_own_case, "Weakest point: ", "  "));
+  if (c.rebuttal) lines.push(...rebuttalLines(c.rebuttal, opponent));
+  return lines;
+}
+
+function rebuttalLines(r: Rebuttal, opponent: string): string[] {
+  return [
+    "",
+    "Rebuttal:",
+    ...r.rebuttals.map((b) =>
+      wrap(
+        `${b.counter} [${b.evidence.join(", ")}]${flag(b.unverified)}`,
+        `  vs ${opponent} ${b.target_argument + 1}: `,
+      ),
+    ),
+    ...r.concessions.map((c) => wrap(c, "  concedes: ")),
+  ];
+}
+
+function verdictLines(r: TribunalReport): string[] {
+  if (!r.judge) return [heading("VERDICT"), "(no verdict)"];
+  const v = r.judge;
+  return [
+    heading("VERDICT"),
+    `${v.stance.toUpperCase()}  (confidence ${v.confidence}, bull ${v.scores.bull}/10, bear ${v.scores.bear}/10)`,
+    "",
+    wrap(v.summary),
+    "",
+    "Decisive factors:",
+    ...v.decisive_factors.map((f, i) =>
+      wrap(
+        `${f.factor} [${f.evidence.join(", ")}] favours ${f.favours}${flag(f.unverified)}`,
+        `  ${i + 1}. `,
+      ),
+    ),
+    "Would change the view:",
+    ...v.what_would_change_view.map((t) => wrap(t, "  - ")),
+    "Data limitations:",
+    ...(v.data_limitations.length
+      ? v.data_limitations.map((t) => wrap(t, "  - "))
+      : ["  none stated"]),
+  ];
+}
+
+/** Everything the checks caught, including problems fixed by a second try. */
+export function verificationLines(r: TribunalReport): string[] {
+  const lines: string[] = [];
+  for (const [step, v] of Object.entries(r.verification)) {
+    const describe = (x: typeof v | NonNullable<typeof v.first_attempt>) =>
+      [
+        ...x.unverified_numbers.map((n) => `number "${n.text}" in ${n.where}`),
+        ...x.banned_terms.map((t) => `banned term "${t}"`),
+        ...x.removed_citations.map((c) => `removed citation ${c}`),
+        ...(x.dropped_items
+          ? [`dropped ${x.dropped_items} uncited item(s)`]
+          : []),
+      ].join("; ");
+    if (v.first_attempt)
+      lines.push(
+        `${step}: first answer had ${describe(v.first_attempt)} -> redone, ${describe(v) ? `still has ${describe(v)}` : "clean"}`,
+      );
+    else if (describe(v)) lines.push(`${step}: ${describe(v)}`);
+  }
+  return lines;
+}
+
+function evidenceLines(r: TribunalReport): string[] {
+  const text = JSON.stringify([r.bull, r.bear, r.judge]);
+  const used = new Set(text.match(/\b[FN]\d+\b/g) ?? []);
+  return [
+    heading("EVIDENCE USED"),
+    ...r.pack.facts
+      .filter((f) => used.has(f.id))
+      .map((f) => `  ${f.id.padEnd(4)} ${f.label}: ${f.display}`),
+    ...r.pack.news
+      .filter((n) => used.has(n.id))
+      .map((n) =>
+        wrap(`${n.headline} (${n.source}, ${n.date})`, `  ${n.id.padEnd(4)} `),
+      ),
+  ];
+}
+
+export function formatReport(r: TribunalReport): string {
+  const caught = verificationLines(r);
+  const models = [...new Set(r.usage.map((u) => `${u.provider}/${u.model}`))];
+  const input = r.usage.reduce((s, u) => s + u.input, 0);
+  const output = r.usage.reduce((s, u) => s + u.output, 0);
+  return [
+    `${r.pack.name} (${r.ticker}), data as of ${r.asOf}`,
+    `Status: ${r.status}${r.cached ? " (cached)" : ""}`,
+    ...sideLines("BULL", r.bull, "bear"),
+    ...sideLines("BEAR", r.bear, "bull"),
+    ...verdictLines(r),
+    ...evidenceLines(r),
+    heading("CHECKS"),
+    ...(caught.length
+      ? caught.map((l) => wrap(l, "  "))
+      : ["  nothing caught"]),
+    ...r.errors.map((e) => wrap(e, "  ERROR ")),
+    "",
+    `${r.usage.length} calls, ${input + output} tokens (${input} in, ${output} out), ${(r.durationMs / 1000).toFixed(0)}s, ${models.join(" + ") || "no model"}`,
+    "Educational research tool, not investment advice.",
+  ].join("\n");
+}

@@ -15,5 +15,8 @@ Scripts: `dev`, `build`, `lint`, `typecheck`, `test`, `format`. Phase guides liv
 
 - `pnpm ingest` ingests all showcase stocks; `pnpm ingest --ticker IEX`, `--force` to re-fetch.
 - `pnpm db:push` applies migrations to the linked Supabase project; `pnpm db:types` regenerates `lib/db/types.ts`.
+- `pnpm llm:check` lists the available LLM models and tests both configured ones.
+- `pnpm tribunal --ticker IEX` debates one stock and prints the report (cached per snapshot; `--force` to redo). `pnpm tribunal:showcase` runs all 15.
+- `pnpm eval` runs the five golden stocks and writes `evals/results/<date>.md`.
 - Dev only: `GET /api/pack/IEX` returns the data pack the agents read.
 - Units: percentages are stored as decimals (0.18 = 18%), money in INR, missing data is `null`.

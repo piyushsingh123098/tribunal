@@ -1,0 +1,112 @@
+import type { DataPack, Fact, FactUnit } from "@/lib/data/pack";
+import type { Opening, Rebuttal, Verdict } from "./schemas";
+
+const fact = (
+  id: string,
+  label: string,
+  value: number,
+  unit: FactUnit,
+  display: string,
+): Fact => ({
+  id,
+  label,
+  value,
+  unit,
+  display,
+  source: "yahoo",
+  asOf: "2026-12-21",
+});
+
+/** A small pack with one fact of every display format. */
+export const testPack: DataPack = {
+  ticker: "TEST.NS",
+  name: "Test Limited",
+  sector: "Energy",
+  industry: "Utilities",
+  asOf: "2026-12-21",
+  notes: [
+    "Quarterly revenue growth (+80.8%) differs sharply from full-year growth (+5.2%).",
+  ],
+  facts: [
+    fact("F1", "Price", 1113.4, "INR", "₹1,113.40"),
+    fact("F4", "52-week high", 1728, "INR", "₹1,728.00"),
+    fact("F6", "Market cap", 1.8234e12, "INR", "₹1,82,340 Cr"),
+    fact("F7", "P/E ratio (trailing)", 42.31, "x", "42.3x"),
+    fact("F11", "Return on equity (ROE)", 0.18, "%", "18.0%"),
+    fact("F15", "Debt to equity", 0.35, "x", "0.35x"),
+    fact("F16", "Current ratio", 1.97, "ratio", "1.97"),
+    fact("F21", "1-year return", -0.321, "%", "-32.1%"),
+    fact("F23", "200-day moving average", 1150.98, "INR", "₹1,150.98"),
+    fact("F22", "50-day moving average", 1142.9, "INR", "₹1,142.90"),
+    fact(
+      "F26",
+      "Position in 52-week range (0 = low, 1 = high)",
+      0.18,
+      "ratio",
+      "0.18",
+    ),
+  ],
+  news: [
+    {
+      id: "N1",
+      headline: "Test Ltd reports ₹7.33 crore inventory loss from fire",
+      source: "Mint",
+      sourcesCount: 1,
+      date: "2026-12-20",
+      url: "https://example.com/1",
+    },
+    {
+      id: "N2",
+      headline: "Test Ltd volumes rise 12% in November",
+      source: "ET",
+      sourcesCount: 1,
+      date: "2026-12-19",
+      url: "https://example.com/2",
+    },
+  ],
+  missing: ["EV/EBITDA (implausible source value, excluded)"],
+};
+
+export const opening = (over: Partial<Opening> = {}): Opening => ({
+  thesis: "A profitable utility at a full price.",
+  arguments: [
+    { point: "ROE is 18.0%.", evidence: ["F11"], strength: 4 },
+    { point: "Debt is low at 0.35x equity.", evidence: ["F15"], strength: 3 },
+    { point: "Volumes rose 12% in November.", evidence: ["N2"], strength: 2 },
+  ],
+  weakest_point_of_own_case: "The P/E of 42.3x is high.",
+  confidence: "medium",
+  ...over,
+});
+
+export const rebuttal = (over: Partial<Rebuttal> = {}): Rebuttal => ({
+  rebuttals: [
+    {
+      target_argument: 0,
+      counter: "The P/E is already 42.3x.",
+      evidence: ["F7"],
+    },
+    {
+      target_argument: 2,
+      counter: "One month proves little.",
+      evidence: ["N2"],
+    },
+  ],
+  concessions: ["Debt is low."],
+  ...over,
+});
+
+export const verdict = (over: Partial<Verdict> = {}): Verdict => ({
+  stance: "Neutral",
+  confidence: "medium",
+  summary: "Good returns, but a P/E of 42.3x leaves little room.",
+  decisive_factors: [
+    { factor: "ROE of 18.0%", favours: "bull", evidence: ["F11"] },
+    { factor: "P/E of 42.3x", favours: "bear", evidence: ["F7"] },
+    { factor: "Low debt", favours: "bull", evidence: ["F15"] },
+  ],
+  scores: { bull: 6, bear: 6 },
+  what_would_change_view: ["Volumes fall", "ROE drops below 18.0%"],
+  data_limitations: ["EV/EBITDA is missing"],
+  ...over,
+});

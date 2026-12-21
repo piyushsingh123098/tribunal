@@ -173,38 +173,50 @@ export type Database = {
       }
       reports: {
         Row: {
+          as_of: string | null
           bear: Json | null
           bull: Json | null
           created_at: string
           data_pack: Json | null
+          duration_ms: number | null
           id: string
           judge: Json | null
           model_info: Json | null
           status: string
           ticker: string
+          usage: Json | null
+          verification: Json | null
         }
         ComputedFields: never
         Insert: {
+          as_of?: string | null
           bear?: Json | null
           bull?: Json | null
           created_at?: string
           data_pack?: Json | null
+          duration_ms?: number | null
           id?: string
           judge?: Json | null
           model_info?: Json | null
           status?: string
           ticker: string
+          usage?: Json | null
+          verification?: Json | null
         }
         Update: {
+          as_of?: string | null
           bear?: Json | null
           bull?: Json | null
           created_at?: string
           data_pack?: Json | null
+          duration_ms?: number | null
           id?: string
           judge?: Json | null
           model_info?: Json | null
           status?: string
           ticker?: string
+          usage?: Json | null
+          verification?: Json | null
         }
         Relationships: [
           {

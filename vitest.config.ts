@@ -6,8 +6,13 @@ export default defineConfig({
     alias: {
       "@": fileURLToPath(new URL("./", import.meta.url)),
     },
-    // Lets `import "server-only"` resolve to its no-op build in tests.
-    conditions: ["react-server"],
+  },
+  // Lets `import "server-only"` resolve to its no-op build in tests.
+  ssr: {
+    resolve: {
+      conditions: ["react-server", "module", "node", "development|production"],
+      externalConditions: ["react-server", "node"],
+    },
   },
   test: {
     environment: "node",

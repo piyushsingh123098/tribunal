@@ -1,0 +1,391 @@
+import type { DataPack, Fact } from "@/lib/data/pack";
+import type { Opening, Rebuttal, Verdict } from "./schemas";
+import { normalizeText } from "./text";
+
+/**
+ * Checks agent output against the data pack. Pure functions: the LLM's word is
+ * never enough, every citation must exist and every number must trace back to
+ * a fact, a pack note or a cited headline.
+ */
+
+// ---------------------------------------------------------------- numbers
+
+/** "plain" is a number with no unit; it may match a fact of any unit. */
+type NumberKind = "pct" | "x" | "inr" | "plain";
+
+export type ExtractedNumber = {
+  text: string;
+  /** In base units: percent points for "pct", rupees for "inr". */
+  value: number;
+  kind: NumberKind;
+  /** Explicit sign in the text; null when unsigned. */
+  sign: 1 | -1 | null;
+  /** Position in the text, to see which metric it is said about. */
+  at: number;
+  /** Half a unit of the last digit written, in base units: "14.8x" → 0.05. */
+  rounding: number;
+};
+
+const SCALES: [RegExp, number][] = [
+  [/^lakh\s+(?:crores?|cr)\b/i, 1e12],
+  [/^(?:trillion|tn)\b/i, 1e12],
+  [/^(?:billion|bn)\b/i, 1e9],
+  [/^(?:crores?|cr)\b/i, 1e7],
+  [/^(?:million|mn)\b/i, 1e6],
+  [/^(?:lakhs?|lacs?)\b/i, 1e5],
+  [/^(?:thousand|k)\b/i, 1e3],
+];
+const PERIOD =
+  /^(?:-?\s?|-)(day|week|wk|month|year|yr|quarter|dma|d|w|m|y)s?\b/i;
+const NUMBER = /\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d+(?:\.\d+)?/g;
+
+const isYear = (raw: string, value: number) =>
+  /^\d{4}$/.test(raw) && value >= 1990 && value <= 2100;
+
+const periodKey = (n: string, unit: string) => {
+  const u = unit.toLowerCase();
+  const letter =
+    u === "dma" ? "d" : u === "wk" ? "w" : u === "yr" ? "y" : u[0]!;
+  return `${n}${letter}`;
+};
+/** Same span said another way. */
+const PERIOD_ALIASES: Record<string, string> = { "12m": "52w", "365d": "52w" };
+
+/** Periods the pack itself talks about ("52-week", "200-day", "1Y"). */
+function packPeriods(pack: DataPack): Set<string> {
+  const found = new Set<string>();
+  for (const f of pack.facts)
+    for (const m of f.label.matchAll(/(\d+)-?(day|week|month|year|Y)\b/g))
+      found.add(periodKey(m[1]!, m[2]!));
+  return found;
+}
+
+/**
+ * Every number in `input` that needs a source. IDs (F7), fiscal periods
+ * (Q2 FY27), dates, years, small counts (1-10) and the pack's own time spans
+ * (52-week) are not claims and are left out.
+ */
+export function extractNumbers(
+  input: string,
+  periods: ReadonlySet<string> = new Set(),
+): ExtractedNumber[] {
+  const text = normalizeText(input).replace(/\b\d{4}-\d{2}-\d{2}\b/g, " ");
+  const out: ExtractedNumber[] = [];
+  for (const m of text.matchAll(NUMBER)) {
+    const raw = m[0];
+    const before = text.slice(0, m.index);
+    let after = text.slice(m.index + raw.length);
+    const rupee = /(?:₹|\bRs\.?|\bINR)\s*[-+]?\s*$/i.exec(before);
+    // Part of a token such as F7, FY26, Q2, H-1B or 5G.
+    if (!rupee && /[A-Za-z_]$|\d[.,]$/.test(before)) continue;
+    if (/[A-Za-z]-$/.test(before) && /^[A-Za-z]/.test(after)) continue;
+
+    const base = Number(raw.replace(/,/g, ""));
+    const decimals = raw.split(".")[1]?.length ?? 0;
+    let rounding = 0.5 * 10 ** -decimals;
+    let value = base;
+    let kind: NumberKind = rupee ? "inr" : "plain";
+    let unit = "";
+
+    const lead = /^\s*/.exec(after)![0];
+    const rest = after.slice(lead.length);
+    const pct = /^(?:%|per\s?cent\b|percentage points?\b|pp\b)/i.exec(rest);
+    const bps = /^(?:bps|basis points?)\b/i.exec(rest);
+    const times = /^(?:x\b|×|times\b)/i.exec(rest);
+    const scale = SCALES.find(([re]) => re.test(rest));
+    if (pct) {
+      kind = "pct";
+      unit = pct[0];
+    } else if (bps) {
+      kind = "pct";
+      value = base / 100;
+      rounding /= 100;
+      unit = bps[0];
+    } else if (times) {
+      kind = "x";
+      unit = times[0];
+    } else if (scale) {
+      unit = scale[0].exec(rest)![0];
+      value = base * scale[1];
+      rounding *= scale[1];
+    }
+    if (unit) after = rest.slice(unit.length);
+
+    if (kind === "plain" && !unit) {
+      const period = PERIOD.exec(after);
+      if (period) {
+        const key = periodKey(raw, period[1]!);
+        if (periods.has(PERIOD_ALIASES[key] ?? key) || base <= 10) continue;
+      } else {
+        // "50- and 200-day averages"
+        const shared = /^-?\s*(?:and|or|to|\/|&)\s*\d+(-?\s?[a-z]+)/i.exec(
+          after,
+        );
+        const u = shared && PERIOD.exec(shared[1]!);
+        if (u && periods.has(periodKey(raw, u[1]!))) continue;
+        if (/^[A-Za-z]/.test(after)) continue; // 5G, 3D
+        if (decimals === 0 && (base <= 10 || isYear(raw, base))) continue;
+      }
+    }
+
+    const signText = /(?:^|[\s(₹,:;])([-+])\s*(?:₹\s*)?$/.exec(before)?.[1];
+    out.push({
+      text: `${signText ?? ""}${rupee ? rupee[0].trim().replace(/[-+]/g, "") : ""}${raw}${unit ? lead + unit : ""}`,
+      value,
+      kind,
+      sign: signText === "+" ? 1 : signText === "-" ? -1 : null,
+      at: m.index,
+      rounding,
+    });
+  }
+  return out;
+}
+
+const RELATIVE_TOLERANCE = 0.01;
+
+/** Does a number an agent wrote agree with one the pack shows? */
+export function numbersMatch(
+  claim: ExtractedNumber,
+  source: ExtractedNumber,
+): boolean {
+  if (
+    claim.kind !== source.kind &&
+    claim.kind !== "plain" &&
+    source.kind !== "plain"
+  )
+    return false;
+  if (claim.sign && source.sign && claim.sign !== source.sign) return false;
+  const diff = Math.abs(claim.value - source.value);
+  return (
+    diff <= claim.rounding * (1 + 1e-9) + 1e-9 ||
+    diff <= Math.abs(source.value) * RELATIVE_TOLERANCE
+  );
+}
+
+/** Multiples are easy to mix up: "P/E below 15x" must not pass on an EV/EBITDA of 14.8x. */
+const NAMED_MULTIPLES: [string, RegExp][] = [
+  ["F7", /\bP\/E\b|\bPE\b|price-to-earnings/gi],
+  ["F8", /\bP\/B\b|\bPB\b|price-to-book/gi],
+  ["F9", /EV\/EBITDA/gi],
+  ["F15", /debt[- ]to[- ]equity|\bD\/E\b/gi],
+];
+
+/** Facts a multiple may refer to: the metrics named just before and after it. Null if none is named. */
+function namedMultiples(text: string, n: ExtractedNumber): Set<string> | null {
+  if (n.kind !== "x") return null;
+  let before: { id: string; at: number } | undefined;
+  let after: { id: string; at: number } | undefined;
+  for (const [id, re] of NAMED_MULTIPLES)
+    for (const { index: at } of normalizeText(text).matchAll(re)) {
+      if (at < n.at && (!before || at > before.at)) before = { id, at };
+      if (at > n.at && (!after || at < after.at)) after = { id, at };
+    }
+  const ids = [before, after].flatMap((m) => (m ? [m.id] : []));
+  return ids.length ? new Set(ids) : null;
+}
+
+/** Ratios people also write as percentages: 0.18 of the range, 0.35x debt to equity. */
+const ALSO_PERCENT = new Set(["F15", "F26"]);
+
+function factNumbers(f: Fact): ExtractedNumber[] {
+  // Parsed from the display so agents are held to what they were shown.
+  // The unit keeps small whole numbers ("8.0x") from being skipped as counts.
+  const shown = extractNumbers(
+    f.unit === "ratio" ? `${f.display}x` : f.display,
+  );
+  if (f.unit === "ratio") for (const n of shown) n.kind = "plain";
+  if (!ALSO_PERCENT.has(f.id)) return shown;
+  return [
+    ...shown,
+    ...shown.map((n): ExtractedNumber => ({
+      ...n,
+      kind: "pct",
+      value: n.value * 100,
+      rounding: n.rounding * 100,
+    })),
+  ];
+}
+
+// ---------------------------------------------------------------- banned words
+
+/** Advice terms. Buybacks, sell-offs and sell-side are events or labels, not advice. */
+const BANNED: RegExp[] = [
+  /\bbuy\b(?!\s*-?\s*(?:backs?|side)\b)/gi,
+  /\bsell\b(?!\s*-?\s*(?:offs?|side)\b)/gi,
+  /\b(?:target prices?|price targets?)\b/gi,
+  /\bmulti-?\s?baggers?\b/gi,
+  /\bguaranteed\b/gi,
+];
+
+export function findBannedTerms(text: string): string[] {
+  const t = normalizeText(text);
+  return BANNED.flatMap((re) => [...t.matchAll(re)].map((m) => m[0]));
+}
+
+// ---------------------------------------------------------------- citations
+
+/** "[F7]", "f7" and "F7: P/E" all mean F7. */
+function cleanEvidence(ids: string[], known: ReadonlySet<string>) {
+  const valid: string[] = [];
+  const removed: string[] = [];
+  for (const raw of ids) {
+    const found = raw.toUpperCase().match(/\b[FN]\d+\b/g) ?? [];
+    if (found.length === 0) removed.push(raw);
+    for (const id of found) {
+      if (!known.has(id)) removed.push(id);
+      else if (!valid.includes(id)) valid.push(id);
+    }
+  }
+  return { valid, removed };
+}
+
+// ---------------------------------------------------------------- outputs
+
+export type Verification = {
+  valid_citations: number;
+  removed_citations: string[];
+  /** `where` is the field it was found in, e.g. "arguments[1]". */
+  unverified_numbers: { text: string; value: number; where: string }[];
+  banned_terms: string[];
+  /** Items deleted because no valid citation was left. */
+  dropped_items: number;
+};
+
+export type Verified<T> = { output: T; result: Verification };
+
+/** True when the agent should get one chance to fix its answer. */
+export const needsRegeneration = (v: Verification) =>
+  v.unverified_numbers.length > 0 || v.banned_terms.length > 0;
+
+/** One agent output being checked: collects problems as fields go by. */
+class Checker {
+  readonly result: Verification = {
+    valid_citations: 0,
+    removed_citations: [],
+    unverified_numbers: [],
+    banned_terms: [],
+    dropped_items: 0,
+  };
+  private readonly known: Set<string>;
+  private readonly periods: Set<string>;
+  private readonly factNumbers: { id: string; n: ExtractedNumber }[];
+  private readonly noteNumbers: ExtractedNumber[];
+  private readonly headlines: Map<string, ExtractedNumber[]>;
+  private readonly cited = new Set<string>();
+
+  constructor(pack: DataPack) {
+    this.known = new Set([...pack.facts, ...pack.news].map((x) => x.id));
+    this.periods = packPeriods(pack);
+    this.factNumbers = pack.facts.flatMap((f) =>
+      factNumbers(f).map((n) => ({ id: f.id, n })),
+    );
+    this.noteNumbers = pack.notes.flatMap((n) => extractNumbers(n));
+    this.headlines = new Map(
+      pack.news.map((n) => [n.id, extractNumbers(n.headline)]),
+    );
+  }
+
+  /** Check cited items: clean the evidence, drop uncited ones, flag bad text. */
+  items<T extends { evidence: string[]; unverified?: true }>(
+    field: string,
+    items: T[],
+    textOf: (item: T) => string,
+  ): T[] {
+    const kept: T[] = [];
+    for (const item of items) {
+      const { valid, removed } = cleanEvidence(item.evidence, this.known);
+      this.result.removed_citations.push(...removed);
+      if (valid.length === 0) {
+        this.result.dropped_items++;
+        continue;
+      }
+      this.result.valid_citations += valid.length;
+      valid.forEach((id) => this.cited.add(id));
+      const ok = this.text(`${field}[${kept.length}]`, textOf(item), valid);
+      kept.push({
+        ...item,
+        evidence: valid,
+        ...(ok ? {} : { unverified: true }),
+      });
+    }
+    return kept;
+  }
+
+  /** Check text. With no evidence of its own it may use any headline the output cites. */
+  text(where: string, text: string, evidence?: string[]): boolean {
+    const banned = findBannedTerms(text);
+    this.result.banned_terms.push(...banned);
+    // IDs written inside the sentence count as cited too.
+    const inline = text.match(/\bN\d+\b/g) ?? [];
+    const sources = [
+      ...this.noteNumbers,
+      ...[...(evidence ?? this.cited), ...inline].flatMap(
+        (id) => this.headlines.get(id) ?? [],
+      ),
+    ];
+    const bad = extractNumbers(text, this.periods).filter((n) => {
+      const named = namedMultiples(text, n);
+      const facts = this.factNumbers.filter((f) => !named || named.has(f.id));
+      return ![...facts.map((f) => f.n), ...sources].some((s) =>
+        numbersMatch(n, s),
+      );
+    });
+    this.result.unverified_numbers.push(
+      ...bad.map(({ text, value }) => ({ text, value, where })),
+    );
+    return bad.length === 0 && banned.length === 0;
+  }
+
+  texts(field: string, texts: string[]) {
+    texts.forEach((t, i) => this.text(`${field}[${i}]`, t));
+  }
+}
+
+export function verifyOpening(pack: DataPack, o: Opening): Verified<Opening> {
+  const c = new Checker(pack);
+  const args = c.items("arguments", o.arguments, (a) => a.point);
+  c.text("thesis", o.thesis);
+  c.text("weakest_point_of_own_case", o.weakest_point_of_own_case);
+  return { output: { ...o, arguments: args }, result: c.result };
+}
+
+export function verifyRebuttal(
+  pack: DataPack,
+  r: Rebuttal,
+): Verified<Rebuttal> {
+  const c = new Checker(pack);
+  const rebuttals = c.items("rebuttals", r.rebuttals, (b) => b.counter);
+  c.texts("concessions", r.concessions);
+  return { output: { ...r, rebuttals }, result: c.result };
+}
+
+export function verifyVerdict(pack: DataPack, v: Verdict): Verified<Verdict> {
+  const c = new Checker(pack);
+  const factors = c.items(
+    "decisive_factors",
+    v.decisive_factors,
+    (f) => f.factor,
+  );
+  c.text("summary", v.summary);
+  c.texts("what_would_change_view", v.what_would_change_view);
+  c.texts("data_limitations", v.data_limitations);
+  return { output: { ...v, decisive_factors: factors }, result: c.result };
+}
+
+/** What to tell an agent whose answer failed verification. */
+export function verificationFeedback(v: Verification): string {
+  const lines: string[] = [];
+  if (v.unverified_numbers.length)
+    lines.push(
+      `These numbers are not in the data pack or the headlines you cited: ${v.unverified_numbers.map((n) => `"${n.text}" (${n.where})`).join(", ")}. Use the pack's own figure, cite the headline it came from, or say it without a number.`,
+    );
+  if (v.banned_terms.length)
+    lines.push(
+      `Forbidden wording: ${[...new Set(v.banned_terms)].map((t) => `"${t}"`).join(", ")}. Rephrase without it.`,
+    );
+  if (v.removed_citations.length)
+    lines.push(
+      `These evidence IDs don't exist in the pack: ${v.removed_citations.join(", ")}.`,
+    );
+  return lines.join("\n");
+}

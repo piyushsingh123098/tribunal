@@ -1,0 +1,444 @@
+import "server-only";
+import type { z } from "zod";
+import { errorMessage } from "@/lib/data/errors";
+import { buildDataPack, toPromptText, type DataPack } from "@/lib/data/pack";
+import { getAdminClient, type AdminClient } from "@/lib/db/server";
+import type { Database, Json } from "@/lib/db/types";
+import { PROMPT_VERSION, type AgentRole } from "./config";
+import { callLLM, type CallLLM } from "./llm";
+import { BEAR_SYSTEM } from "./prompts/bear";
+import { BULL_SYSTEM } from "./prompts/bull";
+import { JUDGE_SYSTEM } from "./prompts/judge";
+import {
+  opponentOf,
+  rebuttalSystem,
+  renderOpening,
+  renderRebuttal,
+  type Side,
+} from "./prompts/shared";
+import {
+  openingSchema,
+  rebuttalSchema,
+  verdictSchema,
+  type Opening,
+  type Rebuttal,
+  type Verdict,
+} from "./schemas";
+import {
+  needsRegeneration,
+  verificationFeedback,
+  verifyOpening,
+  verifyRebuttal,
+  verifyVerdict,
+  type Verification,
+  type Verified,
+} from "./verify";
+
+export type ReportStatus =
+  "running" | "completed" | "completed_with_warnings" | "failed";
+export type Round = "opening" | "rebuttal" | "verdict";
+export type AgentOutput = Opening | Rebuttal | Verdict;
+export type SideCase = { opening?: Opening; rebuttal?: Rebuttal };
+
+export type StepVerification = Verification & {
+  /** Problems still in the saved output. */
+  warnings: boolean;
+  /** What the first answer got wrong, when the agent had to redo it. */
+  first_attempt?: Verification;
+};
+
+export type CallUsage = {
+  agent: AgentRole;
+  round: Round;
+  provider: string;
+  model: string;
+  input: number;
+  output: number;
+  latency_ms: number;
+  invalid_replies: number;
+};
+
+export type TribunalReport = {
+  /** Null when the report could not be saved. */
+  id: string | null;
+  ticker: string;
+  asOf: string;
+  status: ReportStatus;
+  cached: boolean;
+  pack: DataPack;
+  bull: SideCase;
+  bear: SideCase;
+  judge: Verdict | null;
+  /** Keyed "bull.opening", "judge.verdict", ... */
+  verification: Record<string, StepVerification>;
+  usage: CallUsage[];
+  durationMs: number;
+  errors: string[];
+};
+
+export type TribunalEvent =
+  | { type: "pack_ready"; ticker: string; asOf: string }
+  | { type: "agent_started"; agent: AgentRole; round: Round }
+  | {
+      type: "agent_done";
+      agent: AgentRole;
+      round: Round;
+      output: AgentOutput;
+    }
+  | {
+      type: "verification";
+      agent: AgentRole;
+      round: Round;
+      result: Verification;
+      regenerating: boolean;
+    }
+  | { type: "verdict"; verdict: Verdict }
+  | { type: "saved"; id: string; status: ReportStatus; cached: boolean }
+  | { type: "error"; message: string; agent?: AgentRole; round?: Round };
+
+export type TribunalOptions = {
+  force?: boolean;
+  onEvent?: (e: TribunalEvent) => void;
+  /** Injected in tests. */
+  db?: AdminClient;
+  llm?: CallLLM;
+};
+
+type ReportRow = Database["public"]["Tables"]["reports"]["Row"];
+type ModelInfo = { prompt_version: string; models: string[]; errors: string[] };
+
+const toJson = (v: unknown) => JSON.parse(JSON.stringify(v)) as Json;
+
+// ---------------------------------------------------------------- one agent step
+
+type Step<T> = {
+  agent: AgentRole;
+  round: Round;
+  system: string;
+  user: string;
+  schema: z.ZodType<T>;
+  verify: (output: T) => Verified<T>;
+  /** Cited items left after cleanup, and how many the format needs. */
+  items: (output: T) => number;
+  minItems: number;
+};
+
+type RunContext = {
+  llm: CallLLM;
+  emit: (e: TribunalEvent) => void;
+  report: TribunalReport;
+};
+
+const problems = (v: Verification) =>
+  v.unverified_numbers.length + v.banned_terms.length + v.dropped_items;
+
+/**
+ * Call one agent and verify its answer. Bad numbers, banned words or too few
+ * cited items earn one more try with the problems spelled out; after that the
+ * better answer is kept with its flags. Throws if no usable answer came back.
+ */
+async function runStep<T extends AgentOutput>(
+  ctx: RunContext,
+  step: Step<T>,
+): Promise<T> {
+  const { agent, round, system, schema, verify, items, minItems } = step;
+  const { emit, report } = ctx;
+  emit({ type: "agent_started", agent, round });
+
+  const ask = async (user: string): Promise<Verified<T>> => {
+    const r = await ctx.llm({ role: agent, system, user, schema });
+    report.usage.push({
+      agent,
+      round,
+      provider: r.provider,
+      model: r.model,
+      input: r.usage.input,
+      output: r.usage.output,
+      latency_ms: r.latencyMs,
+      invalid_replies: r.invalidReplies,
+    });
+    return verify(r.data);
+  };
+  const isBad = (v: Verified<T>) =>
+    needsRegeneration(v.result) || items(v.output) < minItems;
+
+  let best = await ask(step.user);
+  let first: Verification | undefined;
+  const regenerate = isBad(best);
+  emit({
+    type: "verification",
+    agent,
+    round,
+    result: best.result,
+    regenerating: regenerate,
+  });
+
+  if (regenerate) {
+    first = best.result;
+    try {
+      const second = await ask(
+        `${step.user}\n\nYOUR PREVIOUS ANSWER\n${JSON.stringify(best.output)}\n\nIt failed these checks:\n${verificationFeedback(best.result)}\nReply with the full corrected JSON object. Change only what is needed.`,
+      );
+      emit({
+        type: "verification",
+        agent,
+        round,
+        result: second.result,
+        regenerating: false,
+      });
+      if (problems(second.result) <= problems(best.result)) best = second;
+    } catch (e) {
+      // The first answer is still usable, with its flags.
+      emit({ type: "error", agent, round, message: errorMessage(e) });
+    }
+  }
+
+  if (items(best.output) === 0)
+    throw new Error("no argument with a valid citation");
+  report.verification[`${agent}.${round}`] = {
+    ...best.result,
+    warnings: isBad(best),
+    ...(first ? { first_attempt: first } : {}),
+  };
+  emit({ type: "agent_done", agent, round, output: best.output });
+  return best.output;
+}
+
+// ---------------------------------------------------------------- the debate
+
+/** Run both sides at once. Keeps whatever succeeded; false if either failed. */
+async function bothSides(
+  ctx: RunContext,
+  round: "opening" | "rebuttal",
+  run: (side: Side) => Promise<void>,
+): Promise<boolean> {
+  const sides: Side[] = ["bull", "bear"];
+  const results = await Promise.allSettled(sides.map(run));
+  results.forEach((r, i) => {
+    if (r.status === "rejected") fail(ctx, r.reason, sides[i]!, round);
+  });
+  return results.every((r) => r.status === "fulfilled");
+}
+
+function fail(ctx: RunContext, e: unknown, agent?: AgentRole, round?: Round) {
+  const message = errorMessage(e);
+  ctx.report.errors.push(agent ? `${agent} ${round}: ${message}` : message);
+  ctx.emit({ type: "error", message, agent, round });
+}
+
+async function debate(ctx: RunContext): Promise<ReportStatus> {
+  const { report } = ctx;
+  const { pack } = report;
+  const packText = `DATA PACK\n${toPromptText(pack)}`;
+
+  const opened = await bothSides(ctx, "opening", async (side) => {
+    report[side].opening = await runStep<Opening>(ctx, {
+      agent: side,
+      round: "opening",
+      system: side === "bull" ? BULL_SYSTEM : BEAR_SYSTEM,
+      user: packText,
+      schema: openingSchema,
+      verify: (o) => verifyOpening(pack, o),
+      items: (o) => o.arguments.length,
+      minItems: 3,
+    });
+  });
+  const openings = { bull: report.bull.opening, bear: report.bear.opening };
+  if (!opened || !openings.bull || !openings.bear) return "failed";
+  const opening = { bull: openings.bull, bear: openings.bear };
+
+  const rebutted = await bothSides(ctx, "rebuttal", async (side) => {
+    const other = opponentOf(side);
+    const targets = opening[other].arguments.length;
+    report[side].rebuttal = await runStep<Rebuttal>(ctx, {
+      agent: side,
+      round: "rebuttal",
+      system: rebuttalSystem(side),
+      user: `${packText}\n\n${renderOpening(other, opening[other])}`,
+      schema: rebuttalSchema(targets),
+      verify: (r) => verifyRebuttal(pack, r),
+      items: (r) => r.rebuttals.length,
+      minItems: Math.min(2, targets),
+    });
+  });
+  const { bull, bear } = report;
+  if (!rebutted || !bull.rebuttal || !bear.rebuttal) return "failed";
+
+  try {
+    report.judge = await runStep<Verdict>(ctx, {
+      agent: "judge",
+      round: "verdict",
+      system: JUDGE_SYSTEM,
+      user: [
+        packText,
+        renderOpening("bull", opening.bull),
+        renderOpening("bear", opening.bear),
+        renderRebuttal("bull", bull.rebuttal),
+        renderRebuttal("bear", bear.rebuttal),
+      ].join("\n\n"),
+      schema: verdictSchema,
+      verify: (v) => verifyVerdict(pack, v),
+      items: (v) => v.decisive_factors.length,
+      minItems: 3,
+    });
+  } catch (e) {
+    fail(ctx, e, "judge", "verdict");
+    return "failed";
+  }
+  ctx.emit({ type: "verdict", verdict: report.judge });
+
+  return Object.values(report.verification).some((v) => v.warnings)
+    ? "completed_with_warnings"
+    : "completed";
+}
+
+// ---------------------------------------------------------------- storage
+
+function fromRow(row: ReportRow, pack: DataPack): TribunalReport {
+  return {
+    id: row.id,
+    ticker: row.ticker,
+    asOf: row.as_of ?? pack.asOf,
+    status: row.status as ReportStatus,
+    cached: true,
+    // Citations point at the pack the agents saw, not at today's.
+    pack: (row.data_pack as DataPack | null) ?? pack,
+    bull: (row.bull as SideCase | null) ?? {},
+    bear: (row.bear as SideCase | null) ?? {},
+    judge: row.judge as Verdict | null,
+    verification:
+      (row.verification as Record<string, StepVerification> | null) ?? {},
+    usage: (row.usage as CallUsage[] | null) ?? [],
+    durationMs: row.duration_ms ?? 0,
+    errors: (row.model_info as ModelInfo | null)?.errors ?? [],
+  };
+}
+
+async function findCached(db: AdminClient, pack: DataPack) {
+  const { data, error } = await db
+    .from("reports")
+    .select("*")
+    .eq("ticker", pack.ticker)
+    .eq("as_of", pack.asOf)
+    .eq("status", "completed")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(`db read reports: ${error.message}`);
+  return data ? fromRow(data, pack) : null;
+}
+
+async function insertRunning(db: AdminClient, pack: DataPack) {
+  const { data, error } = await db
+    .from("reports")
+    .insert({
+      ticker: pack.ticker,
+      as_of: pack.asOf,
+      data_pack: toJson(pack),
+      status: "running",
+    })
+    .select("id")
+    .single();
+  if (error) throw new Error(`db insert report: ${error.message}`);
+  return data.id;
+}
+
+async function saveReport(db: AdminClient, id: string, r: TribunalReport) {
+  const info: ModelInfo = {
+    prompt_version: PROMPT_VERSION,
+    models: [...new Set(r.usage.map((u) => `${u.provider}/${u.model}`))],
+    errors: r.errors,
+  };
+  const { error } = await db
+    .from("reports")
+    .update({
+      bull: toJson(r.bull),
+      bear: toJson(r.bear),
+      judge: r.judge ? toJson(r.judge) : null,
+      verification: toJson(r.verification),
+      usage: toJson(r.usage),
+      model_info: toJson(info),
+      duration_ms: r.durationMs,
+      status: r.status,
+    })
+    .eq("id", id);
+  if (error) throw new Error(`db save report: ${error.message}`);
+}
+
+// ---------------------------------------------------------------- entry point
+
+/**
+ * Debate one stock and save the report. Returns the stored report when this
+ * snapshot was already judged cleanly, unless `force` is set. Agent and
+ * storage failures end up in the report, never as an exception; only a stock
+ * without data (unknown ticker, never ingested) throws.
+ */
+export async function runTribunal(
+  ticker: string,
+  options: TribunalOptions = {},
+): Promise<TribunalReport> {
+  const { force = false, llm = callLLM } = options;
+  const emit = options.onEvent ?? (() => {});
+  const db = options.db ?? getAdminClient();
+  const start = Date.now();
+
+  const pack = await buildDataPack(ticker, db);
+  emit({ type: "pack_ready", ticker: pack.ticker, asOf: pack.asOf });
+
+  const report: TribunalReport = {
+    id: null,
+    ticker: pack.ticker,
+    asOf: pack.asOf,
+    status: "running",
+    cached: false,
+    pack,
+    bull: {},
+    bear: {},
+    judge: null,
+    verification: {},
+    usage: [],
+    durationMs: 0,
+    errors: [],
+  };
+  const ctx: RunContext = { llm, emit, report };
+
+  try {
+    const cached = force ? null : await findCached(db, pack);
+    if (cached) {
+      emit({
+        type: "saved",
+        id: cached.id!,
+        status: cached.status,
+        cached: true,
+      });
+      return cached;
+    }
+    report.id = await insertRunning(db, pack);
+  } catch (e) {
+    fail(ctx, e);
+  }
+
+  try {
+    report.status = await debate(ctx);
+  } catch (e) {
+    fail(ctx, e);
+    report.status = "failed";
+  }
+  report.durationMs = Date.now() - start;
+
+  if (report.id) {
+    try {
+      await saveReport(db, report.id, report);
+      emit({
+        type: "saved",
+        id: report.id,
+        status: report.status,
+        cached: false,
+      });
+    } catch (e) {
+      report.id = null;
+      fail(ctx, e);
+    }
+  }
+  return report;
+}

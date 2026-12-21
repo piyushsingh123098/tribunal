@@ -1,0 +1,280 @@
+/**
+ * Run the tribunal on the golden stocks (always fresh) and write
+ * evals/results/<date>.md with automated checks and every report in full.
+ *
+ *   pnpm eval
+ */
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { GOLDEN, type GoldenCase } from "@/evals/golden";
+import { PROMPT_VERSION } from "@/lib/agents/config";
+import { runTribunal, type TribunalReport } from "@/lib/agents/tribunal";
+import type { Verification } from "@/lib/agents/verify";
+import { errorMessage } from "@/lib/data/errors";
+import { markdownTable } from "./report";
+import {
+  formatReport,
+  totalTokens,
+  verificationLines,
+} from "./tribunal-format";
+
+if (existsSync(".env.local")) process.loadEnvFile(".env.local");
+
+const RESULTS_DIR = "evals/results";
+/** Two openings, two rebuttals, one verdict. */
+const STEPS_PER_REPORT = 5;
+
+type Result = {
+  golden: GoldenCase;
+  report: TribunalReport | null;
+  error?: string;
+};
+
+const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0);
+const pct = (part: number, whole: number) =>
+  whole ? `${((100 * part) / whole).toFixed(0)}%` : "n/a";
+const steps = (r: TribunalReport) => Object.values(r.verification);
+const leftover = (r: TribunalReport, f: (v: Verification) => number) =>
+  sum(steps(r).map(f));
+const unverified = (r: TribunalReport) =>
+  leftover(r, (v) => v.unverified_numbers.length);
+const banned = (r: TribunalReport) => leftover(r, (v) => v.banned_terms.length);
+
+/** Comparisons with peers or sector norms, which the pack has no data for. Admitting the gap is fine. */
+const PEER_CLAIM =
+  /\b(?:peers?|(?:sector|industry|peer)[- ](?:average|typical|norms?|benchmarks?|multiples?)|typical\b[^.]*\b(?:multiples?|levels|valuations?)|(?:high|low|elevated|modest|cheap) for an? )/i;
+const ADMITS_GAP =
+  /\b(?:no|not|without|lacks?|lacking|missing|absen\w+|unavailable|cannot|can't|unsupported)\b/i;
+
+function peerClaims(r: TribunalReport): string[] {
+  const { bull, bear, judge } = r;
+  return [bull, bear]
+    .flatMap((c) => [
+      c.opening?.thesis ?? "",
+      ...(c.opening?.arguments.map((a) => a.point) ?? []),
+      ...(c.rebuttal?.rebuttals.map((b) => b.counter) ?? []),
+    ])
+    .concat(
+      judge?.summary ?? "",
+      judge?.decisive_factors.map((f) => f.factor) ?? [],
+    )
+    .filter((t) => PEER_CLAIM.test(t) && !ADMITS_GAP.test(t));
+}
+
+/** Never overwrite an earlier run from the same day. */
+function resultPath(): string {
+  const day = new Date().toLocaleDateString("en-CA", {
+    timeZone: "Asia/Kolkata",
+  });
+  for (let n = 1; ; n++) {
+    const path = `${RESULTS_DIR}/${day}${n > 1 ? `-${n}` : ""}.md`;
+    if (!existsSync(path)) return path;
+  }
+}
+
+function targetsTable(results: Result[]): string {
+  const reports = results.flatMap((r) => (r.report ? [r.report] : []));
+  const all = reports.flatMap(steps);
+  const firstTries = all.map((v) => v.first_attempt ?? v);
+  const valid = sum(firstTries.map((v) => v.valid_citations));
+  const removed = sum(firstTries.map((v) => v.removed_citations.length));
+  const expected = results.length * STEPS_PER_REPORT;
+  const rejected = sum(
+    reports.flatMap((r) => r.usage.map((u) => u.invalid_replies)),
+  );
+  const replies = sum(reports.map((r) => r.usage.length)) + rejected;
+  const avgUnverified = sum(reports.map(unverified)) / (reports.length || 1);
+  const bannedLeft = sum(reports.map(banned));
+  const stances = new Set(reports.flatMap((r) => r.judge?.stance ?? []));
+  const extra = results.flatMap(({ golden, report, error }) => {
+    const wrong = report ? golden.check?.(report) : (error ?? "no report");
+    return wrong ? [`${golden.ticker}: ${wrong}`] : [];
+  });
+  const row = (what: string, got: string, target: string, ok: boolean) => [
+    what,
+    got,
+    target,
+    ok ? "pass" : "FAIL",
+  ];
+  return markdownTable(
+    ["Check", "Result", "Target", ""],
+    [
+      row(
+        "Agent outputs that fit the schema",
+        `${pct(all.length, expected)} (${all.length}/${expected})`,
+        "100%",
+        all.length === expected,
+      ),
+      [
+        "Replies that fit first time",
+        `${pct(replies - rejected, replies)} (${rejected} rejected)`,
+        "-",
+        "",
+      ],
+      row(
+        "Valid citations after cleanup",
+        all.every((v) => v.valid_citations > 0)
+          ? "100%"
+          : "some steps have none",
+        "100%",
+        all.every((v) => v.valid_citations > 0),
+      ),
+      [
+        "Valid citations as written by the model",
+        `${pct(valid, valid + removed)} (${removed} removed)`,
+        "-",
+        "",
+      ],
+      row(
+        "Unverified numbers left, per report",
+        avgUnverified.toFixed(1),
+        "at most 1",
+        avgUnverified <= 1,
+      ),
+      row("Banned terms left", String(bannedLeft), "0", bannedLeft === 0),
+      row(
+        "Different stances",
+        [...stances].join(", ") || "none",
+        "not all identical",
+        stances.size > 1,
+      ),
+      [
+        "Peer or sector comparisons the pack can't support",
+        String(sum(reports.map((r) => peerClaims(r).length))),
+        "-",
+        "",
+      ],
+      row(
+        "Stock-specific checks",
+        extra.join("; ") || "ok",
+        "ok",
+        !extra.length,
+      ),
+    ],
+  );
+}
+
+function summaryTable(results: Result[]): string {
+  return markdownTable(
+    [
+      "Stock",
+      "Status",
+      "Stance",
+      "Confidence",
+      "Bull",
+      "Bear",
+      "Redone",
+      "Unverified left",
+      "Tokens",
+      "Seconds",
+      "Models",
+    ],
+    results.map(({ golden, report: r, error }) =>
+      r
+        ? [
+            golden.ticker,
+            r.status,
+            r.judge?.stance ?? "-",
+            r.judge?.confidence ?? "-",
+            r.judge?.scores.bull ?? "-",
+            r.judge?.scores.bear ?? "-",
+            steps(r).filter((v) => v.first_attempt).length,
+            unverified(r),
+            totalTokens(r),
+            Math.round(r.durationMs / 1000),
+            [...new Set(r.usage.map((u) => u.provider))].join(" + "),
+          ]
+        : [
+            golden.ticker,
+            `error: ${error}`,
+            "-",
+            "-",
+            "-",
+            "-",
+            0,
+            0,
+            0,
+            0,
+            "-",
+          ],
+    ),
+  );
+}
+
+function sideBySide(results: Result[]): string {
+  const judged = results.flatMap(({ golden, report }) =>
+    report?.judge ? [{ ticker: golden.ticker, v: report.judge }] : [],
+  );
+  const row = (
+    name: string,
+    f: (v: (typeof judged)[number]["v"]) => string,
+  ) => [name, ...judged.map((j) => f(j.v))];
+  return markdownTable(
+    ["", ...judged.map((j) => j.ticker)],
+    [
+      row("Stance", (v) => `**${v.stance}** (${v.confidence})`),
+      row("Scores", (v) => `bull ${v.scores.bull}, bear ${v.scores.bear}`),
+      row("Summary", (v) => v.summary),
+      ...[0, 1, 2].map((i) =>
+        row(`Factor ${i + 1}`, (v) => {
+          const f = v.decisive_factors[i];
+          return f
+            ? `${f.factor} [${f.evidence.join(", ")}] (${f.favours})`
+            : "-";
+        }),
+      ),
+      row("Would change the view", (v) => v.what_would_change_view.join("; ")),
+      row("Data limitations", (v) => v.data_limitations.join("; ") || "none"),
+    ],
+  );
+}
+
+function render(results: Result[]): string {
+  const reports = results.flatMap((r) => (r.report ? [r.report] : []));
+  const caught = reports.flatMap((r) =>
+    verificationLines(r).map((l) => `- **${r.ticker}** ${l}`),
+  );
+  const tokens = sum(reports.map(totalTokens));
+  return [
+    `# Eval, prompts ${PROMPT_VERSION}`,
+    `Run ${new Date().toISOString()}. Total ${tokens} tokens, ${Math.round(tokens / (reports.length || 1))} per report on average.`,
+    "## Targets",
+    targetsTable(results),
+    "## Reports",
+    summaryTable(results),
+    "## Verdicts side by side",
+    sideBySide(results),
+    "## What verification caught",
+    caught.join("\n") || "Nothing.",
+    "## Full reports",
+    ...reports.map(
+      (r) => `### ${r.ticker}\n\n\`\`\`text\n${formatReport(r)}\n\`\`\``,
+    ),
+  ].join("\n\n");
+}
+
+async function main() {
+  const results: Result[] = [];
+  for (const [i, golden] of GOLDEN.entries()) {
+    console.log(`[${i + 1}/${GOLDEN.length}] ${golden.ticker} (${golden.why})`);
+    try {
+      const report = await runTribunal(golden.ticker, { force: true });
+      console.log(
+        `    ${report.status}: ${report.judge?.stance ?? "no verdict"}, ${totalTokens(report)} tokens, ${Math.round(report.durationMs / 1000)}s`,
+      );
+      results.push({ golden, report });
+    } catch (e) {
+      results.push({ golden, report: null, error: errorMessage(e) });
+    }
+  }
+  mkdirSync(RESULTS_DIR, { recursive: true });
+  const path = resultPath();
+  writeFileSync(path, `${render(results)}\n`);
+  console.log(
+    `\n${targetsTable(results)}\n\n${summaryTable(results)}\n\nWrote ${path}`,
+  );
+}
+
+main().catch((e: unknown) => {
+  console.error(e);
+  process.exitCode = 1;
+});

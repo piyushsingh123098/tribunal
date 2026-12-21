@@ -1,0 +1,65 @@
+import type { Opening, Rebuttal } from "../schemas";
+
+/** Rules every agent gets. Kept short: these tokens are paid on every call. */
+export const SHARED_RULES = `You are analysing an Indian listed company using ONLY the data pack below. You know nothing else about it: no outside prices, financials or events.
+
+Rules:
+- Cite pack IDs in "evidence", e.g. ["F7","N2"]. Uncited claims are deleted. News is a headline only: don't invent details behind it.
+- Copy numbers exactly as the pack shows them (F7 "42.3x" stays 42.3x). Never calculate, estimate or invent a number: no sums, differences, ratios, sector averages or thresholds of your own. If a comparison needs new arithmetic, say it in words ("well below its 52-week high"). Quarterly growth in the pack is year-on-year, never QoQ.
+- If the data doesn't support a claim, don't make it. If a key metric is under MISSING, say so instead of guessing. Respect the NOTES.
+- The pack has no peer, sector-average, historical-valuation or cash-flow data. Never say a figure is above, below or typical for peers, the sector or the industry. Judge valuation against this company's own growth, margins and returns.
+- This is education, not advice. Describe the business; don't tell the reader to own, add or avoid it. Never write: buy, sell, target price, multibagger, guaranteed.
+- Amounts are in ₹ crore. Use Indian context (monsoon, regulators, GST, RBI policy) only where a cited headline or note raises it.
+- Explain what the numbers mean together for this business; don't just list them. Reply with one JSON object and nothing else.`;
+
+export const OPENING_SHAPE = `JSON shape:
+{"thesis": "max 35 words",
+ "arguments": [{"point": "max 50 words", "evidence": ["F7"], "strength": 4}],
+ "weakest_point_of_own_case": "one sentence",
+ "confidence": "low" or "medium" or "high"}
+Give 3 to 5 arguments, strongest first. "strength" is a whole number from 1 to 5; use 5 only for hard evidence that is central to the business.`;
+
+const REBUTTAL_SHAPE = `JSON shape:
+{"rebuttals": [{"target_argument": 0, "counter": "max 50 words", "evidence": ["F7"]}],
+ "concessions": ["point they got right, in one sentence"]}
+Give 2, 3 or 4 rebuttals, never more. "target_argument" is the number shown before their argument.`;
+
+export type Side = "bull" | "bear";
+export const opponentOf = (side: Side): Side =>
+  side === "bull" ? "bear" : "bull";
+
+/** Round 2 system prompt, the same for both sides apart from the stance. */
+export const rebuttalSystem = (side: Side) =>
+  `${SHARED_RULES}
+
+You are the ${side === "bull" ? "Bull" : "Bear"}. Attack the ${side === "bull" ? "Bear" : "Bull"}'s weakest arguments: evidence that doesn't support the claim, missing context, or stronger facts pointing the other way. Don't repeat your opening. Concede what is true; honest concessions count in your favour.
+
+${REBUTTAL_SHAPE}`;
+
+// ---------------------------------------------------------------- compact rendering
+
+const cite = (ids: string[], unverified?: true) =>
+  `[${ids.join(",")}]${unverified ? " (contains an unverified number)" : ""}`;
+
+export function renderOpening(side: Side, o: Opening): string {
+  return [
+    `${side.toUpperCase()} OPENING (confidence ${o.confidence}): ${o.thesis}`,
+    ...o.arguments.map(
+      (a, i) =>
+        `${i}. ${a.point} ${cite(a.evidence, a.unverified)} strength ${a.strength}`,
+    ),
+    `Own weakest point: ${o.weakest_point_of_own_case}`,
+  ].join("\n");
+}
+
+export function renderRebuttal(side: Side, r: Rebuttal): string {
+  const target = opponentOf(side);
+  return [
+    `${side.toUpperCase()} REBUTTAL`,
+    ...r.rebuttals.map(
+      (b) =>
+        `- vs ${target} ${b.target_argument}: ${b.counter} ${cite(b.evidence, b.unverified)}`,
+    ),
+    ...r.concessions.map((c) => `Concedes: ${c}`),
+  ].join("\n");
+}

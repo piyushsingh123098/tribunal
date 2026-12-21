@@ -27,11 +27,18 @@ export const supabaseAdminSchema = serverSchema.pick({
   SUPABASE_SECRET_KEY: true,
 });
 
+export const llmSchema = serverSchema.pick({
+  GROQ_API_KEY: true,
+  GEMINI_API_KEY: true,
+});
+
+export type LlmEnv = z.infer<typeof llmSchema>;
 export type ServerEnv = z.infer<typeof serverSchema>;
 export type SupabaseAdminEnv = z.infer<typeof supabaseAdminSchema>;
 
 let serverEnv: ServerEnv | undefined;
 let supabaseAdminEnv: SupabaseAdminEnv | undefined;
+let llmEnv: LlmEnv | undefined;
 
 /** Every server variable. Throws EnvValidationError naming each bad one. */
 export function getServerEnv(): ServerEnv {
@@ -43,4 +50,10 @@ export function getServerEnv(): ServerEnv {
 export function getSupabaseAdminEnv(): SupabaseAdminEnv {
   supabaseAdminEnv ??= parseEnv(supabaseAdminSchema, process.env);
   return supabaseAdminEnv;
+}
+
+/** Only the LLM provider keys. */
+export function getLlmEnv(): LlmEnv {
+  llmEnv ??= parseEnv(llmSchema, process.env);
+  return llmEnv;
 }

@@ -33,6 +33,14 @@ cause-and-effect impact chains.
   No scraping of Screener/Tickertape/Trendlyne/NSE. Missing data stays missing; never fill gaps with guesses.
 - Every value has a source and an as-of date. Implausible source values are rejected, logged in quality_flags, and shown as missing.
 
+## Agent rules (non-negotiable)
+1. Agents see only the data pack. No outside knowledge of prices, financials or events.
+2. Every argument cites fact or news IDs (`F4`, `N2`). An argument without a valid citation is dropped.
+3. Every number in an agent's output must trace back to the pack. Code checks this; the LLM's word is not enough.
+4. No "buy", "sell", "target price", "multibagger", "guaranteed". The Judge's stance is Favourable / Neutral / Cautious.
+5. Agents must acknowledge the pack's `missing` items and `notes` when relevant.
+- Never change a prompt without bumping `PROMPT_VERSION`, re-running `pnpm eval` and logging the effect in `evals/CHANGELOG.md`.
+
 ## Folder map
 /app         pages + API routes
 /lib/data    fetchers, metrics, data pack builder
@@ -40,6 +48,7 @@ cause-and-effect impact chains.
 /lib/db      Supabase clients + queries
 /lib/env.ts  env validation
 /scripts     jobs run by GitHub Actions (tsx)
+/evals       golden stocks, eval results, prompt changelog, manual rubric
 /supabase    migrations
 /docs        phase guides
 
