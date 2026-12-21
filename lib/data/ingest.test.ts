@@ -8,6 +8,7 @@ import {
   SNAPSHOT_METRIC_FIELDS,
   todayIst,
 } from "./ingest";
+import { fetchNews } from "./news";
 import { fetchQuote, type QuoteData } from "./yahoo";
 
 // Fetchers fail instantly so tests never touch the network or wait on retries.
@@ -88,6 +89,46 @@ function fakeDb(calls: string[], updatedAt = POST_CLOSE): AdminClient {
   };
   return { from: query } as unknown as AdminClient;
 }
+
+describe("saving news", () => {
+  it("dedupes URLs per stock and counts only rows actually added", async () => {
+    const item = (n: number) => ({
+      headline: `Infosys story ${n}`,
+      source: "Mint",
+      url: `https://example.com/${n}`,
+      publishedAt: NOW,
+      titleHash: `h${n}`,
+      sourcesCount: 1,
+    });
+    vi.mocked(fetchNews).mockResolvedValueOnce([item(1), item(2)]);
+    const upsert = vi.fn(() => ({
+      // One of the two URLs was already stored for this stock.
+      select: () => Promise.resolve({ data: [{ id: "new" }], error: null }),
+    }));
+    const q = {
+      select: () => q,
+      eq: () => q,
+      gte: () => Promise.resolve({ data: [], error: null }),
+      maybeSingle: () =>
+        Promise.resolve({
+          data: { name: "Infosys Limited", is_financial: false },
+          error: null,
+        }),
+      upsert,
+    };
+    const db = { from: () => q } as unknown as AdminClient;
+
+    const r = await ingestTicker("INFY", { db, force: true, now: NOW });
+    expect(r.newsCount).toBe(1);
+    expect(upsert).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({ ticker: "INFY.NS", url: item(1).url }),
+        expect.objectContaining({ ticker: "INFY.NS", url: item(2).url }),
+      ],
+      { onConflict: "ticker,url", ignoreDuplicates: true },
+    );
+  });
+});
 
 describe("isPostCloseSnapshot", () => {
   it("is fresh only when written after 15:45 IST on its as_of day", () => {

@@ -344,7 +344,7 @@ export async function ingestTicker(
   });
 }
 
-/** Insert news (duplicate URLs ignored). Returns how many were sent; errors are collected. */
+/** Insert news (URLs already stored for this stock are ignored). Returns how many were added; errors are collected. */
 async function saveNews(
   db: AdminClient,
   ticker: string,
@@ -352,15 +352,18 @@ async function saveNews(
   errors: string[],
 ): Promise<number> {
   if (news.length === 0) return 0;
-  const ins = await db.from("news").upsert(news.map(toNewsRow(ticker)), {
-    onConflict: "url",
-    ignoreDuplicates: true,
-  });
+  const ins = await db
+    .from("news")
+    .upsert(news.map(toNewsRow(ticker)), {
+      onConflict: "ticker,url",
+      ignoreDuplicates: true,
+    })
+    .select("id"); // returns inserted rows only
   if (ins.error) {
     errors.push(`db upsert news: ${ins.error.message}`);
     return 0;
   }
-  return news.length;
+  return ins.data.length;
 }
 
 function toNewsRow(ticker: string) {
