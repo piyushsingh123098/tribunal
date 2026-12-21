@@ -86,6 +86,7 @@ const bankRow = {
   casa_ratio_pct: null,
   nim_basis: "interest_earning_assets",
   casa_basis: "average",
+  notes: "",
   capital_adequacy_pct: 19.6,
   advances_growth_yoy_pct: 9.9,
   deposits_growth_yoy_pct: -1.5,
@@ -218,6 +219,17 @@ describe("assembleDataPack (financial)", () => {
     expect(p.missing).toEqual(["CASA ratio (quarterly average)"]);
     expect(p.notes).toEqual([
       "Bank metrics sourced from the company's quarterly filing (Q2 FY27).",
+    ]);
+  });
+
+  it("includes the filing notes on one line, right after the source note", () => {
+    const row = {
+      ...bankRow,
+      notes: "Excluding FCNR(B),\n loans grew 24.1%. ",
+    };
+    expect(assembleDataPack(bank, bankSnap, [], row).notes).toEqual([
+      "Bank metrics sourced from the company's quarterly filing (Q2 FY27).",
+      "Filing notes (Q2 FY27): Excluding FCNR(B), loans grew 24.1%.",
     ]);
   });
 

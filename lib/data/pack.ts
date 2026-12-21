@@ -482,6 +482,8 @@ export const NOTE_BANK_METRICS_UNAVAILABLE =
   "Financial company: bank-specific metrics (NPA, NIM, CASA, capital adequacy) are unavailable. Treat balance-sheet analysis as limited.";
 export const noteBankMetricsSourced = (period: string) =>
   `Bank metrics sourced from the company's quarterly filing (${period}).`;
+export const noteBankFiling = (period: string, notes: string) =>
+  `Filing notes (${period}): ${notes}`;
 export const noteBankMetricsStale = (period: string) =>
   `Bank metrics are stale (${period}); newer results may be available.`;
 export const noteBasisDiffers = (metric: string) =>
@@ -548,7 +550,10 @@ type BankBasis = Pick<
   BankRow,
   "nim_pct" | "nim_basis" | "casa_ratio_pct" | "casa_basis"
 >;
-type PackBank = Pick<BankRow, "period" | "period_end" | BankMetricField> &
+type PackBank = Pick<
+  BankRow,
+  "period" | "period_end" | "notes" | BankMetricField
+> &
   BankBasis;
 
 const REASON_TEXT: Record<QualityReason, string> = {
@@ -647,6 +652,8 @@ export function assembleDataPack(
     if (!bank) notes.push(NOTE_BANK_METRICS_UNAVAILABLE);
     else {
       notes.push(noteBankMetricsSourced(bank.period));
+      const filingNotes = bank.notes.replace(/\s+/g, " ").trim();
+      if (filingNotes) notes.push(noteBankFiling(bank.period, filingNotes));
       if (isBankMetricsStale(bank.period_end, snapshot.as_of))
         notes.push(noteBankMetricsStale(bank.period));
       const differs = (

@@ -25,7 +25,7 @@ entry with the latest `period_end`.
 | `advances_growth_yoy_pct` | Gross advances growth vs the same quarter last year                              | `9.9`           |
 | `deposits_growth_yoy_pct` | Deposits growth vs the same quarter last year                                    | `15.1`          |
 | `source_url`              | Link to the filing the numbers came from                                         | `"https://..."` |
-| `notes`                   | Anything unusual (standalone vs consolidated, core vs reported NIM, page number) |                 |
+| `notes`                   | Shown to the agents in the data pack. Anything unusual (standalone vs consolidated, core vs reported NIM, page number) |                 |
 
 **Percentages are written exactly as in the filing: `1.33` means 1.33%, not 0.0133.**
 Use standalone (bank-only) figures unless the filing only gives consolidated ones.
