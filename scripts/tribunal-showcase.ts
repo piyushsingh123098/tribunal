@@ -5,7 +5,8 @@
  *
  * callLLM's limiter enforces the per-minute limits; the pause lets the token
  * window empty so each report starts on the primary model. Daily limits still
- * apply: Groq's free tier allows 100 requests a day, and a report takes 5+.
+ * apply: Groq's free tier allows 200,000 tokens a day, about 14 reports, so a
+ * full run ends on Gemini.
  */
 import { existsSync } from "node:fs";
 import { runTribunal } from "@/lib/agents/tribunal";

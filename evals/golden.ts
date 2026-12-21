@@ -10,8 +10,22 @@ export type GoldenCase = {
 const outputText = (r: TribunalReport) =>
   JSON.stringify([r.bull, r.bear, r.judge]);
 
+/**
+ * IEX runs no derivatives business: the headline is about its stock leaving the
+ * NSE's F&O list. Every version so far argued from it as a business event, in
+ * different words each time, so any mention counts.
+ */
+export const USES_FNO_HEADLINE = /\bderivatives?\b|\bF&O\b/i;
+
 export const GOLDEN: readonly GoldenCase[] = [
-  { ticker: "IEX", why: "High-margin exchange, regulatory news" },
+  {
+    ticker: "IEX",
+    why: "High-margin exchange; its stock left the F&O list, which is not a business move",
+    check: (r) =>
+      USES_FNO_HEADLINE.test(outputText(r))
+        ? "an agent argued from the stock leaving the F&O list as if it were a business event"
+        : null,
+  },
   { ticker: "ITC", why: "Diversified FMCG, high dividend" },
   {
     ticker: "ICICIBANK",

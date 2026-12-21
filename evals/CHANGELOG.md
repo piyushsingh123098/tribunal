@@ -3,16 +3,26 @@
 One entry per prompt version: what changed, why, and what the eval showed.
 Numbers cover the five golden stocks.
 
-| | v1 | v2 |
-| --- | ---: | ---: |
-| Results file | `2026-12-21.md` | `2026-12-21-2.md` |
-| Outputs that fit the schema | 25/25 | 25/25 |
-| Replies rejected and repaired | 3 | 0 |
-| Answers redone after verification | 4 | 0 |
-| Unverified numbers left | 0 | 0 |
-| Banned terms left | 0 | 0 |
-| Unsupported peer or sector claims (regex count) | 14 | 3 |
-| Tokens per report | 16,206 | 13,484 |
+| | v1 | v2 | v3 |
+| --- | ---: | ---: | ---: |
+| Results file | `2026-12-21.md` | `2026-12-21-2.md` | `2026-12-21-3.md` |
+| Outputs that fit the schema | 25/25 | 25/25 | 25/25 |
+| Replies rejected and repaired | 3 | 0 | 0 |
+| Answers redone after verification | 4 | 0 | 2 |
+| Unverified numbers left | 0 | 0 | 0 |
+| Banned terms left | 0 | 0 | 0 |
+| Unsupported peer or sector claims (regex count) | 14 | 3 | 3 |
+| IEX F&O headline read as a business event | yes | yes | **yes** |
+| Tokens per report | 16,206 | 13,484 | 15,536 |
+
+## v3 (2026-12-21)
+
+Not a like-for-like comparison: Groq's 200,000 tokens/day ran out, so DMART and INFY ran on Gemini.
+
+- **Separate share news from business news. Did not work on gpt-oss-120b.** IEX's Bear wrote that leaving the "NSE derivatives segment removes a stable fee source", and the Judge repeated it. The headline means IEX's stock left the F&O list. A prompt rule isn't enough; the pack should label or drop such headlines in code.
+- **Scoring anchors and "equal scores only if..."** Ties are gone (6-5, 4-7, 5-7) and all three stances appear, but the three Groq reports are all 6-5. The wider scores came from Gemini. ITC went from Cautious to Favourable on 6-5 while its own summary says "mixed picture", so single-point leads are not a reliable basis for a stance.
+- **Data limitations** no longer list generic gaps for IEX, ITC and DMART.
+- Other misreadings: IEX's Bull gave the new mineral unit the exchange's 19.3% volume growth (one headline, two facts), and the Bear called the trailing P/E "forward".
 
 ## v2 (2026-12-21)
 

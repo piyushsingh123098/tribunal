@@ -15,7 +15,10 @@ export type ProviderLimits = {
 
 export const GROQ = {
   model: "openai/gpt-oss-120b",
-  /** From the x-ratelimit headers: 8,000 tokens/min and 100 requests/day. */
+  /**
+   * Free tier: 8,000 tokens/min, 100 requests/day and 200,000 tokens/day. The
+   * daily token cap bites first, at about 14 reports; after that Gemini takes over.
+   */
   limits: { requestsPerMinute: 25, tokensPerMinute: 8_000 },
 } as const;
 
@@ -44,4 +47,4 @@ export const EXPECTED_OUTPUT_TOKENS = 1_000;
 export const CALL_TIMEOUT_MS = 60_000;
 
 /** Bump with every prompt change and record its effect in evals/CHANGELOG.md. */
-export const PROMPT_VERSION = "v2";
+export const PROMPT_VERSION = "v3";
