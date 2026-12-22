@@ -101,6 +101,7 @@ export function extractNumbers(
     // Part of a token such as F7, FY26, Q2, H-1B or 5G.
     if (!rupee && /[A-Za-z_]$|\d[.,]$/.test(before)) continue;
     if (/[A-Za-z]-$/.test(before) && /^[A-Za-z]/.test(after)) continue;
+    if (/\b(?:FY|CY|Q[1-4]|H[12])-$/i.test(before)) continue; // FY-26
 
     const base = Number(raw.replace(/,/g, ""));
     const decimals = raw.split(".")[1]?.length ?? 0;
@@ -189,7 +190,7 @@ const NAMED_MULTIPLES: [string, RegExp][] = [
   ["F7", /\bP\/E\b|\bPE\b|price-to-earnings/gi],
   ["F8", /\bP\/B\b|\bPB\b|price-to-book/gi],
   ["F9", /EV\/EBITDA/gi],
-  ["F15", /debt[- ]to[- ]equity|\bD\/E\b/gi],
+  ["F15", /\bdebt\b|\bD\/E\b/gi], // "near-zero debt 0.01x" is debt to equity
 ];
 
 /** Facts a multiple may refer to: the metrics named just before and after it. Null if none is named. */

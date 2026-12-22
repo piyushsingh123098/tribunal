@@ -59,6 +59,7 @@ describe("extractNumbers", () => {
     "50- and 200-day averages",
     "over 1 year",
     "H-1B visas",
+    "FY-26 versus FY-25",
     "5G rollout",
   ])("ignores: %s", (text) => expect(nums(text)).toEqual([]));
 
@@ -87,6 +88,8 @@ describe("number check", () => {
     "quarterly growth of +80.8%", // from the pack notes
     "P/E 42.6x", // within 1%
     "debt-to-equity of 0.35x next to a 42.3x P/E",
+    "P/E 42.3x with near-zero debt 0.35x",
+    "Near-zero debt (0.35x) makes a P/E of 42.3x reasonable",
   ])("accepts: %s", (point) => expect(unverified(point)).toEqual([]));
 
   it.each([

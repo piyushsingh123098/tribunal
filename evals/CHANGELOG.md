@@ -42,6 +42,14 @@ Numbers cover the five golden stocks.
 - **Every stance is Neutral.** Weights: IEX 5-2 (weights Favourable, Judge Neutral, published Neutral), ITC 5-3, ICICIBANK 3-4, DMART 3-5, INFY 5-3. The Judge's own call is Neutral for all five (v8: 2 Favourable, 1 Cautious, 2 Neutral). With one factor per side required, a lead of 3 needs weights like 3+3 against 2 or 3+2 against 1, and the Judge now names a strong counterpoint. The eval's "different stances" target fails.
 - Tokens per report: 39,207 (v8: 31,944), 12,249 of them the checker.
 
+### v9 on Groq (2026-12-22, `2026-12-22-8.md`): the freeze run
+
+- All 25 outputs fit the schema (1 reply rejected and repaired); citations valid; 0 banned terms; stock checks pass.
+- **Stances differ**: IEX Favourable 5-2 (Judge agrees, high), ITC Neutral 4-2 (Judge Neutral), ICICIBANK Cautious 2-5 (Judge agrees), DMART Neutral 3-5 (Judge Cautious), INFY Neutral 2-3 (Judge Cautious, low). Code and Judge agree 3/5. On Groq the Judge commits; Gemini's all-Neutral run looks like a model trait, not the threshold.
+- Caught on redo: 9 condition lists, 3 comparison words, 2 missing valuation arguments, 1 wrong qualifier, 3 unsupported news claims. Rebuttal fidelity: 2 caught, 2 left (ICICIBANK, INFY).
+- Unverified numbers left: 6 as run (1.2 per report, target at most 1). Five were checker false alarms, fixed in code (no prompt change): "FY-26" read as the number 26 (3), and "near-zero debt 0.01x" checked against P/B because bare "debt" didn't name debt to equity (2). Re-checking the saved reports with the fix leaves 1 (ICICIBANK's invented "20%" threshold): 0.2 per report.
+- Tokens per report: 33,125, of which 7,334 checker (mostly Gemini) and about 25,800 Groq debate.
+
 ### 5. Known limits (logged, not fixed)
 
 - The comparison-word check is lenient: an item citing two facts passes even if it doesn't compare them ("elite ... ROE 38.6% and ROCE 45.7%").
