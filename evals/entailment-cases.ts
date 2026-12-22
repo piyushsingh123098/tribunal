@@ -106,6 +106,17 @@ export const ENTAILMENT_CASES: readonly EntailmentCase[] = [
       "Profit halved in Q1FY27 because higher input costs squeezed margins.",
     expect: ["supported"],
   },
+  // Missed by gemini-3.1-flash-lite in the v7 Groq eval
+  {
+    company: IEX,
+    headlines: [
+      "Indian Energy Exchange Plans to Explore Mineral Exchange Business Through New Subsidiary; Shares Fall 0.9%",
+      FNO_EXIT,
+    ],
+    claim:
+      "Recent strategic moves—exploring a mineral-exchange subsidiary and exiting the derivatives segment—introduce execution risk and may divert focus from its core energy-trading platform.",
+    expect: ["not_supported"],
+  },
   // False alarms and misses from the first v5 eval
   {
     company: IEX,

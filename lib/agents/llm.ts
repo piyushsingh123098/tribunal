@@ -236,6 +236,9 @@ const SMALL_GROQ = groqProvider(GROQ.smallModel, "medium");
 export const callChecker: CallLLM = createLLM({
   providers: [...CHAINS.gemini, SMALL_GROQ],
 });
+export const callCheckerBackup: CallLLM = createLLM({
+  providers: [geminiProvider(GEMINI.backupModel)],
+});
 export const callCheckerFallback: CallLLM = createLLM({
   providers: [SMALL_GROQ],
 });

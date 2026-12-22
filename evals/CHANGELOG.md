@@ -17,7 +17,18 @@ Numbers cover the five golden stocks.
 
 ## Phase 2.1 (v5 to v7)
 
-All on Gemini only, because Groq's daily tokens were used up. Gemini runs are not comparable with the Groq runs above. One run each, so small differences are noise.
+### v7 on Groq (2026-12-22, `2026-12-22-3.md`)
+
+The one-go run on gpt-oss-120b; the news check ran on Gemini.
+
+- All 25 outputs fit the schema; 0 replies rejected; 0 citations removed; 0 banned terms.
+- **Qualifier check caught 3, all fixed on redo:** "fell 21.2% YTD" twice (Bull and Bear, it's the 1-year return) and ICICIBANK's "forward P/E of 19.9x" (trailing).
+- News check: 31 claims, 0 not supported, 3 partly. 4,508 tokens per report out of 23,036.
+- Stances: IEX Favourable 7-5, ITC Neutral 5-5, ICICIBANK Neutral 6-5 (Neutral by the close-score rule), DMART Neutral 6-7, INFY Favourable 7-5. Confidence medium for all five; gpt-oss-120b still scores closer than Gemini.
+- **IEX check FAILED.** The Bear's opening said "exploring a mineral-exchange subsidiary and exiting the derivatives segment introduce execution risk", and the news check passed it. That check ran on Gemini's backup model (3.1 Flash-Lite) after a 503. On the known cases the backup model scores 13/14 and catches a near-identical claim, so it is inconsistent rather than blind. The Judge didn't repeat the claim. Added as a case.
+- ICICIBANK's verdict named the bank notes again.
+
+The other Phase 2.1 runs were all on Gemini only, because Groq's daily tokens were used up. Gemini runs are not comparable with the Groq runs above. One run each, so small differences are noise.
 
 | | v4 baseline | v4 + qualifiers | v5 + news check | v6 + Judge | v7 news check fixed |
 | --- | ---: | ---: | ---: | ---: | ---: |

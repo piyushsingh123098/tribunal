@@ -3,11 +3,16 @@
  *
  *   pnpm eval:news
  *   pnpm eval:news --fallback    only the last-resort model
+ *   pnpm eval:news --backup      only Gemini's backup model
  */
 import { existsSync } from "node:fs";
 import { ENTAILMENT_CASES } from "@/evals/entailment-cases";
 import { checkNewsClaims } from "@/lib/agents/entailment";
-import { callChecker, callCheckerFallback } from "@/lib/agents/llm";
+import {
+  callChecker,
+  callCheckerBackup,
+  callCheckerFallback,
+} from "@/lib/agents/llm";
 import type { DataPack } from "@/lib/data/pack";
 
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
@@ -15,7 +20,9 @@ if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 async function main() {
   const llm = process.argv.includes("--fallback")
     ? callCheckerFallback
-    : callChecker;
+    : process.argv.includes("--backup")
+      ? callCheckerBackup
+      : callChecker;
   let wrong = 0;
   // One call per company, batched like a real agent's claims.
   for (const company of new Set(ENTAILMENT_CASES.map((c) => c.company))) {
