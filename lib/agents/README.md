@@ -21,7 +21,9 @@ A failed check gets the agent one retry; what still fails is flagged `unverified
 
 The news check covers cited arguments, rebuttals and decisive factors, plus the thesis and summary against everything the answer cites. It also checks any claim that restates a pack note (three or more shared words) against the notes. It doesn't read concessions or a side's own weakest point.
 
-The Judge weighs each decisive factor 1 to 3. Code sums the weights per side, leaving out factors that cite only price and momentum facts (F1-F5, F19-F26): a lead of 2 or more decides Favourable or Cautious, anything closer is Neutral. Confidence is low when a key fact is missing or the lead is 1 or less, high when the lead is 3 or more and the pack has no notes or missing items, medium otherwise. The Judge's own stance is kept as `judge_stance`. For each factor whose rebuttal "failed" or was "weakened", the checker model confirms that `why_it_stands` matches what the rebuttal said; a mismatch gets the Judge one redo.
+The Judge weighs each decisive factor 1 to 3, with at least one factor for each side. Code sums the weights per side, leaving out factors that cite only price and momentum facts (F1-F5, F19-F26): a lead of 3 or more gives Favourable or Cautious (`weight_stance`), anything closer Neutral. The Judge also gives its own stance (`judge_stance`); the published stance is the one they agree on, else Neutral. Confidence is low when a key fact is missing or the lead is 1 or less, high when they agree, the lead is 3 or more and the pack has no notes or missing items, medium otherwise.
+
+An opening argument citing only price facts stays, labelled market context, with its strength capped at 2. Pack notes have IDs (NOTE1, NOTE2...) that agents cite like facts. For each factor whose rebuttal "failed" or was "weakened", the checker model confirms that `why_it_stands` matches what the rebuttal said; a mismatch gets the Judge one redo.
 
 Reports are cached per snapshot and prompt version.
 

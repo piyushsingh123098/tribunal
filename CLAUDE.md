@@ -24,7 +24,7 @@ cause-and-effect impact chains.
 
 ## Architecture rules
 - One language: TypeScript everywhere (app, scripts, jobs).
-- Agents only see a numbered "data pack" (facts F1..Fn, news N1..Nn).
+- Agents only see a numbered "data pack" (facts F1..Fn, news N1..Nn, notes NOTE1..n).
   Every agent claim must cite an ID. Numbers are computed in code, never by the LLM.
 - All external calls can fail: timeouts, retries, typed errors, graceful fallbacks.
 - Secrets only via env vars, validated at startup with zod. Never commit keys.

@@ -153,6 +153,7 @@ const problems = (v: Verification) =>
   v.momentum_factors.length +
   v.weak_conditions.length +
   (v.one_sided_conditions ? 1 : 0) +
+  (v.unbalanced_factors ? 1 : 0) +
   unsupportedNews(v).length +
   misdescribedRebuttals(v).length +
   v.dropped_items;
@@ -223,6 +224,7 @@ function asWritten(o: AgentOutput): unknown {
   // Code sets these; the model never wrote them.
   delete (rest as Partial<Verdict>).confidence;
   delete (rest as Partial<Verdict>).scores;
+  delete (rest as Partial<Verdict>).weight_stance;
   return { ...rest, stance: judge_stance };
 }
 

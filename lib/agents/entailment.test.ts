@@ -140,6 +140,23 @@ describe("checkNewsClaims", () => {
   });
 });
 
+describe("note citations", () => {
+  it("checks a claim that cites a NOTE ID against the notes", async () => {
+    const { llm, seen } = answering([
+      { claim: 0, verdict: "supported", reason: "ok" },
+    ]);
+    await checkNewsClaims(
+      testPack,
+      [claim("Growth is volatile.", ["NOTE1"])],
+      llm,
+    );
+    expect(seen[0]).toContain(
+      "CLAIM 0 (restates the NOTES): Growth is volatile.",
+    );
+    expect(seen[0]).toContain("[NOTE1] Quarterly revenue growth");
+  });
+});
+
 describe("paraphrasesNote", () => {
   const notes = [
     "Filing notes (Q2 FY27): NPA ratios are on customer assets; on advances alone, gross NPA is 1.23%. CASA is the quarterly average.",

@@ -101,8 +101,10 @@ export const rebuttal = (over: Partial<Rebuttal> = {}): Rebuttal => ({
 });
 
 export const verdict = (over: Partial<Verdict> = {}): Verdict => ({
-  // What code sets from the weights below: bull 3 + 1 against bear 2.
-  stance: "Favourable",
+  // What code sets from the weights below: bull 3 + 1 against bear 2, a lead
+  // of 2, gives Neutral, and the Judge agrees.
+  stance: "Neutral",
+  weight_stance: "Neutral",
   judge_stance: "Neutral",
   confidence: "medium",
   summary: "Good returns, but a P/E of 42.3x leaves little room.",

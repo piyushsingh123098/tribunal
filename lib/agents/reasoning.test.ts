@@ -119,61 +119,126 @@ describe("comparison words", () => {
 });
 
 describe("decideVerdict", () => {
-  const decide = (pack: DataPack, factors: ReturnType<typeof factor>[]) =>
-    decideVerdict(pack, verdict({ decisive_factors: factors }));
+  const decide = (
+    pack: DataPack,
+    factors: ReturnType<typeof factor>[],
+    judge_stance: "Favourable" | "Neutral" | "Cautious" = "Neutral",
+  ) =>
+    decideVerdict(pack, verdict({ decisive_factors: factors, judge_stance }));
 
-  it("sets the stance from summed weights and keeps the Judge's call", () => {
-    const v = decide(quiet, [
-      factor("bull", 3),
-      factor("bull", 2),
-      factor("bear", 1),
-    ]);
+  it("publishes the weights' stance when the Judge agrees", () => {
+    const v = decide(
+      quiet,
+      [factor("bull", 3), factor("bull", 2), factor("bear", 1)],
+      "Favourable",
+    );
     expect(v).toMatchObject({
       stance: "Favourable",
-      judge_stance: "Neutral",
+      weight_stance: "Favourable",
+      judge_stance: "Favourable",
       scores: { bull: 5, bear: 1 },
       confidence: "high",
     });
   });
 
-  it("calls a lead of one Neutral with low confidence", () => {
-    const v = decide(quiet, [
-      factor("bull", 3),
-      factor("bear", 2),
-      factor("bull", 1),
-    ]);
-    expect(v.stance).toBe("Favourable"); // 4 vs 2
-    const tie = decide(quiet, [
-      factor("bull", 2),
-      factor("bear", 3),
-      factor("bull", 2),
-    ]);
-    expect(tie).toMatchObject({ stance: "Neutral", confidence: "low" }); // 4 vs 3
+  it("publishes Neutral, at most medium, when they disagree", () => {
+    const v = decide(
+      quiet,
+      [factor("bull", 3), factor("bull", 2), factor("bear", 1)],
+      "Neutral",
+    );
+    expect(v).toMatchObject({
+      stance: "Neutral",
+      weight_stance: "Favourable",
+      judge_stance: "Neutral",
+      confidence: "medium",
+    });
   });
 
-  it("is Cautious when the bear leads by two", () => {
+  it("needs a lead of 3", () => {
+    const two = decide(
+      quiet,
+      [factor("bull", 3), factor("bear", 2), factor("bull", 1)],
+      "Favourable",
+    );
+    expect(two).toMatchObject({ weight_stance: "Neutral", stance: "Neutral" }); // 4 vs 2
+    const cautious = decide(
+      quiet,
+      [factor("bear", 3), factor("bear", 1), factor("bull", 1)],
+      "Cautious",
+    );
+    expect(cautious).toMatchObject({ stance: "Cautious", confidence: "high" }); // 1 vs 4
+  });
+
+  it("is low on a near tie", () => {
     expect(
-      decide(quiet, [factor("bear", 3), factor("bear", 1), factor("bull", 2)])
-        .stance,
-    ).toBe("Cautious");
+      decide(quiet, [factor("bull", 2), factor("bear", 3), factor("bull", 2)]),
+    ).toMatchObject({ stance: "Neutral", confidence: "low" }); // 4 vs 3
   });
 
   it("is never high with notes or missing data, and low with a key fact missing", () => {
     const strong = [factor("bull", 3), factor("bull", 3), factor("bear", 1)];
-    expect(decide({ ...quiet, notes: ["a caveat"] }, strong).confidence).toBe(
-      "medium",
-    );
-    expect(decide(testPack, strong).confidence).toBe("medium"); // EV/EBITDA isn't key
+    const fav = (pack: DataPack) =>
+      decide(pack, strong, "Favourable").confidence;
+    expect(fav({ ...quiet, notes: ["a caveat"] })).toBe("medium");
+    expect(fav(testPack)).toBe("medium"); // EV/EBITDA isn't key
     expect(
-      decide(
-        {
-          ...quiet,
-          missing: [
-            "Earnings growth (latest quarter, YoY) (implausible source value, excluded)",
-          ],
-        },
-        strong,
-      ).confidence,
+      fav({
+        ...quiet,
+        missing: [
+          "Earnings growth (latest quarter, YoY) (implausible source value, excluded)",
+        ],
+      }),
     ).toBe("low");
+  });
+});
+
+describe("balanced factors", () => {
+  it("sends back a verdict whose factors all favour one side", () => {
+    const one = verdict({
+      decisive_factors: [
+        factor("bull", 3),
+        factor("bull", 2),
+        factor("bull", 1),
+      ],
+    });
+    const { result } = verifyVerdict(quiet, one);
+    expect(result.unbalanced_factors).toBe(true);
+    expect(needsRegeneration(result)).toBe(true);
+    expect(verificationFeedback(result)).toContain(
+      "strongest point against your stance",
+    );
+    expect(
+      verifyVerdict(quiet, verdict()).result.unbalanced_factors,
+    ).toBeUndefined();
+  });
+});
+
+describe("market context", () => {
+  it("caps a price-only argument at strength 2 and labels it, without a redo", () => {
+    const o = opening();
+    o.arguments.push({
+      point: "The 1-year return is -32.1%.",
+      evidence: ["F21"],
+      strength: 4,
+    });
+    const { output, result } = verifyOpening(testPack, o);
+    expect(output.arguments[3]).toMatchObject({
+      strength: 2,
+      market_context: true,
+    });
+    expect(output.arguments[0]!.market_context).toBeUndefined();
+    expect(needsRegeneration(result)).toBe(false);
+  });
+});
+
+describe("note IDs", () => {
+  it("accepts NOTE1 as a citation", () => {
+    const o = opening();
+    o.arguments[1]!.evidence = ["NOTE1", "NOTE9"];
+    const { output, result } = verifyOpening(testPack, o);
+    expect(output.arguments[1]!.evidence).toEqual(["NOTE1"]);
+    expect(result.removed_citations).toEqual(["NOTE9"]);
+    expect(result.dropped_items).toBe(0);
   });
 });

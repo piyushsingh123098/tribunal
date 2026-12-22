@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isShareListingChange } from "@/lib/data/news-filter";
-import type { DataPack } from "@/lib/data/pack";
+import { type DataPack, noteId } from "@/lib/data/pack";
 import { LISTING_RULE_REASON, treatsListingAsBusiness } from "./listing-rule";
 import type { CallLLM, LLMResult } from "./llm";
 import { ENTAILMENT_SYSTEM } from "./prompts/entailment";
@@ -95,14 +95,19 @@ export async function checkNewsClaims(
   const items = claims.flatMap((c) => {
     const ids = newsIds(c);
     const news = pack.news.filter((n) => ids.includes(n.id));
-    const aboutNotes = paraphrasesNote(c.text, pack.notes);
+    const aboutNotes =
+      c.evidence.some((id) => id.startsWith("NOTE")) ||
+      /\bNOTE\d+\b/.test(c.text) ||
+      paraphrasesNote(c.text, pack.notes);
     return news.length || aboutNotes ? [{ ...c, news, aboutNotes }] : [];
   });
   if (items.length === 0) return { checks: [], call: null };
 
   const user = [
     `COMPANY: ${pack.name}`,
-    ...(pack.notes.length ? [`NOTES\n${pack.notes.join("\n")}`] : []),
+    ...(pack.notes.length
+      ? [`NOTES\n${pack.notes.map((n, i) => `[${noteId(i)}] ${n}`).join("\n")}`]
+      : []),
     ...items.map((c, i) =>
       [
         `CLAIM ${i}${c.aboutNotes ? " (restates the NOTES)" : ""}: ${c.text}`,

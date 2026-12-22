@@ -15,6 +15,38 @@ Numbers cover the five golden stocks.
 | IEX F&O headline read as a business event | yes | yes | **yes** |
 | Tokens per report | 16,206 | 13,484 | 15,536 |
 
+## Phase 2.3 (v9): final engine fixes, then freeze
+
+### 1. Balanced verdicts
+
+- Judge: at least one decisive factor must favour each side, including the strongest point against its own stance, weighted 1-3.
+- Code: a verdict whose factors all favour one side gets one redo (`unbalanced_factors`). In v8, 3 of 5 Gemini verdicts and all 3 IEX stability runs were one-sided.
+
+### 2. Stance threshold and agreement
+
+- A weight lead of 3 or more decides (`weight_stance`); anything less is Neutral. Was 2.
+- If the weights and the Judge's own stance disagree, the published stance is Neutral and confidence is at most medium. All three are kept in the report.
+
+### 3. Momentum in openings
+
+- No redo. An argument citing only price facts (F1-F5, F19-F26) keeps its place, labelled "market context", with strength capped at 2. The Judge sees the label and is told such arguments can't be decisive factors; a momentum-only decisive factor still gets a redo and no weight (Phase 2.2).
+
+### 4. Notes as evidence
+
+- Pack notes have IDs NOTE1..n in `toPromptText()`. Agents cite them like facts, so items resting on a note are no longer dropped (ICICIBANK lost 3 items this way in v8). A claim citing a NOTE ID always goes through the note check.
+
+### v9 on Gemini (2026-12-22, `2026-12-22-7.md`)
+
+- All 25 outputs fit the schema; 0 unverified numbers or banned terms left; stock checks pass.
+- Caught and fixed on redo: 2 one-sided factor lists, 8 weak or one-sided condition lists, 3 comparison words, 1 missing valuation argument, 1 misdescribed rebuttal. 1 citation removed (v8: 5), 0 items dropped.
+- **Every stance is Neutral.** Weights: IEX 5-2 (weights Favourable, Judge Neutral, published Neutral), ITC 5-3, ICICIBANK 3-4, DMART 3-5, INFY 5-3. The Judge's own call is Neutral for all five (v8: 2 Favourable, 1 Cautious, 2 Neutral). With one factor per side required, a lead of 3 needs weights like 3+3 against 2 or 3+2 against 1, and the Judge now names a strong counterpoint. The eval's "different stances" target fails.
+- Tokens per report: 39,207 (v8: 31,944), 12,249 of them the checker.
+
+### 5. Known limits (logged, not fixed)
+
+- The comparison-word check is lenient: an item citing two facts passes even if it doesn't compare them ("elite ... ROE 38.6% and ROCE 45.7%").
+- gpt-oss-20b, the third checker fallback, raises false alarms on 4 fair claims in `pnpm eval:news` (opinion or a cited company figure counted as an added fact). It runs only when both Gemini models fail.
+
 ## Phase 2.2 (v8): reasoning quality and stability
 
 Each step below is one change. Results come after the steps.

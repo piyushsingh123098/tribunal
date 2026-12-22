@@ -155,7 +155,11 @@ describe("runTribunal", () => {
       as_of: "2026-12-21",
       status: "completed",
       bull: { opening: opening(), rebuttal: rebuttal() },
-      judge: { stance: "Favourable", judge_stance: "Neutral" },
+      judge: {
+        stance: "Neutral",
+        weight_stance: "Neutral",
+        judge_stance: "Neutral",
+      },
       model_info: { models: ["fake/m", "fake/small"] },
     });
     // 5 debate calls, a news check for each side's two rounds (they cite N2),

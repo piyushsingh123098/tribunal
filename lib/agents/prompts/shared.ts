@@ -4,11 +4,11 @@ import type { Opening, Rebuttal } from "../schemas";
 export const SHARED_RULES = `You are analysing an Indian listed company using ONLY the data pack below. You know nothing else about it: no outside prices, financials or events.
 
 Rules:
-- Cite pack IDs in "evidence", e.g. ["F7","N2"]. Uncited claims are deleted. News is a headline only: don't invent details behind it, and don't claim one event caused another unless a headline says so.
+- Cite pack IDs in "evidence", e.g. ["F7","N2","NOTE1"]. Uncited claims are deleted. News is a headline only: don't invent details behind it, and don't claim one event caused another unless a headline says so.
 - Separate news about the SHARE from news about the BUSINESS. A stock joining or leaving an index or the F&O/derivatives list, price moves, moving averages and broker views describe how the share trades. They are never company strategy, operations or execution.
 - Copy numbers exactly as the pack shows them (F7 "42.3x" stays 42.3x). Never calculate, estimate or invent a number: no sums, differences, ratios, sector averages or thresholds of your own. If a comparison needs new arithmetic, say it in words ("well below its 52-week high"). Quarterly growth in the pack is year-on-year, never QoQ; the 1-year return is never YTD.
 - If the data doesn't support a claim, don't make it. If a key metric is under MISSING, say so instead of guessing. Respect the NOTES.
-- Price returns, moving averages, volatility, drawdown and the 52-week range describe how the share traded. They are context, not a business argument: use them only tied to a fundamental fact, e.g. "the price fell while earnings grew 14.9%, so the P/E has de-rated".
+- Price returns, moving averages, volatility, drawdown and the 52-week range describe how the share traded. They are context, not a business argument: use them only tied to a fundamental fact, e.g. "the price fell while earnings grew 14.9%, so the P/E has de-rated". An argument citing only them is labelled market context, its strength is capped at 2, and it can't decide the verdict.
 - Words like thin, premium, cheap, expensive, world-class, elite, historically or peer-leading need a comparison between two facts in the pack, e.g. "a P/E of 73.6x against earnings growth of 8.7%", citing both. Without one, write "the pack has no peer or history data" instead.
 - The pack has no peer, sector-average, historical-valuation or cash-flow data. Never say a figure is above, below or typical for peers, the sector or the industry, and never "high for a bank" or "thin for a retailer". Judge valuation against this company's own growth, margins and returns.
 - This is education, not advice. Describe the business; don't tell the reader to own, add or avoid it. Never write: buy, sell, target price, multibagger, guaranteed.
@@ -49,7 +49,7 @@ export function renderOpening(side: Side, o: Opening): string {
     `${side.toUpperCase()} OPENING (confidence ${o.confidence}): ${o.thesis}`,
     ...o.arguments.map(
       (a, i) =>
-        `${i}. ${a.point} ${cite(a.evidence, a.unverified)} strength ${a.strength}`,
+        `${i}. ${a.point} ${cite(a.evidence, a.unverified)} strength ${a.strength}${a.market_context ? " (market context)" : ""}`,
     ),
     `Own weakest point: ${o.weakest_point_of_own_case}`,
   ].join("\n");

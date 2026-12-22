@@ -36,10 +36,11 @@ const RESULTS_DIR = "evals/results";
 const row = (i: number, r: TribunalReport | null, error?: string) => {
   const v = r?.judge;
   if (!r || !v)
-    return [i, error ?? r?.status ?? "-", "-", "-", "-", "-", "-", "-"];
+    return [i, error ?? r?.status ?? "-", "-", "-", "-", "-", "-", "-", "-"];
   return [
     i,
     `**${v.stance}**`,
+    v.weight_stance ?? "-",
     v.judge_stance ?? "-",
     `bull ${v.scores.bull}, bear ${v.scores.bear}`,
     v.confidence,
@@ -61,7 +62,7 @@ async function main() {
       const r = await runTribunal(args.ticker!, { force: true, llm });
       const v = r.judge;
       console.log(
-        `    ${r.status}: ${v ? `${v.stance} (Judge: ${v.judge_stance}, bull ${v.scores.bull} / bear ${v.scores.bear}, ${v.confidence})` : "no verdict"}, ${totalTokens(r)} tokens`,
+        `    ${r.status}: ${v ? `${v.stance} (weights: ${v.weight_stance}, Judge: ${v.judge_stance}, bull ${v.scores.bull} / bear ${v.scores.bear}, ${v.confidence})` : "no verdict"}, ${totalTokens(r)} tokens`,
       );
       if (v) stances.push(v.stance);
       rows.push(row(i, r));
@@ -72,7 +73,8 @@ async function main() {
   const table = markdownTable(
     [
       "Run",
-      "Stance (code)",
+      "Stance",
+      "Weights give",
       "Judge said",
       "Weights",
       "Confidence",

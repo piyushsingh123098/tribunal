@@ -1,4 +1,4 @@
-import type { DataPack, Fact } from "@/lib/data/pack";
+import { type DataPack, type Fact, noteId } from "@/lib/data/pack";
 import type { NewsCheck } from "./entailment";
 import {
   factQualifiers,
@@ -11,6 +11,8 @@ import {
   decideVerdict,
   isMomentumOnly,
   isOneSided,
+  isUnbalanced,
+  MARKET_CONTEXT_STRENGTH,
   isWeakCondition,
   lacksValuationArgument,
   summaryLacksValuation,
@@ -249,7 +251,7 @@ function cleanEvidence(ids: string[], known: ReadonlySet<string>) {
   const valid: string[] = [];
   const removed: string[] = [];
   for (const raw of ids) {
-    const found = raw.toUpperCase().match(/\b[FN]\d+\b/g) ?? [];
+    const found = raw.toUpperCase().match(/\b(?:[FN]|NOTE)\d+\b/g) ?? [];
     if (found.length === 0) removed.push(raw);
     for (const id of found) {
       if (!known.has(id)) removed.push(id);
@@ -282,6 +284,8 @@ export type Verification = {
   weak_conditions: string[];
   /** All conditions point the same way. */
   one_sided_conditions?: true;
+  /** Every decisive factor favours the same side. */
+  unbalanced_factors?: true;
   /** Does the Judge's account of each rebuttal match what was said? Filled in by the orchestrator. */
   rebuttal_checks: NewsCheck[];
   /** The Judge listed no data limitations although the pack has some, so code copied them in. */
@@ -304,6 +308,7 @@ export const needsRegeneration = (v: Verification) =>
   v.momentum_factors.length > 0 ||
   v.weak_conditions.length > 0 ||
   v.one_sided_conditions === true ||
+  v.unbalanced_factors === true ||
   unsupportedNews(v).length > 0 ||
   misdescribedRebuttals(v).length > 0;
 
@@ -340,7 +345,10 @@ class Checker {
   private readonly cited = new Set<string>();
 
   constructor(private readonly pack: DataPack) {
-    this.known = new Set([...pack.facts, ...pack.news].map((x) => x.id));
+    this.known = new Set([
+      ...[...pack.facts, ...pack.news].map((x) => x.id),
+      ...pack.notes.map((_, i) => noteId(i)),
+    ]);
     this.periods = packPeriods(pack);
     this.factNumbers = pack.facts.flatMap((f) =>
       factNumbers(f).map((n) => ({ id: f.id, n })),
@@ -454,7 +462,21 @@ class Checker {
 
 export function verifyOpening(pack: DataPack, o: Opening): Verified<Opening> {
   const c = new Checker(pack);
-  const args = c.items("arguments", o.arguments, (a) => a.point);
+  // Price-only arguments stay, but as context: no redo (Phase 2.3).
+  const args = c
+    .items("arguments", o.arguments, (a) => a.point)
+    .map((a) =>
+      isMomentumOnly(a.evidence)
+        ? {
+            ...a,
+            strength: Math.min(
+              a.strength,
+              MARKET_CONTEXT_STRENGTH,
+            ) as typeof a.strength,
+            market_context: true as const,
+          }
+        : a,
+    );
   c.text("thesis", o.thesis);
   c.text("weakest_point_of_own_case", o.weakest_point_of_own_case);
   if (lacksValuationArgument(pack, { ...o, arguments: args }))
@@ -483,6 +505,8 @@ export function verifyVerdict(pack: DataPack, v: Verdict): Verified<Verdict> {
     if (isMomentumOnly(f.evidence))
       c.result.momentum_factors.push(`decisive_factors[${i}]`);
   });
+  if (isUnbalanced({ decisive_factors: factors }))
+    c.result.unbalanced_factors = true;
   c.text("summary", v.summary);
   if (summaryLacksValuation(v.summary))
     c.result.missing_valuation.push("summary");
@@ -536,6 +560,10 @@ export function verificationFeedback(v: Verification): string {
   if (v.weak_conditions.length)
     lines.push(
       `These what_would_change_view conditions compare nothing: ${v.weak_conditions.map((t) => `"${t}"`).join(", ")}. Compare two pack values with both IDs ("ROCE [F12] falls below ROE [F11]") or give one with a direction over time ("Net NPA [F28] rises for two more quarters").`,
+    );
+  if (v.unbalanced_factors)
+    lines.push(
+      "All decisive factors favour one side. At least one must favour each side: include the strongest point against your stance, weighted 1 to 3.",
     );
   if (v.one_sided_conditions)
     lines.push(

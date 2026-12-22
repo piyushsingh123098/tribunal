@@ -800,6 +800,9 @@ export async function buildDataPack(
   );
 }
 
+/** Citation ID of the i-th pack note (0-based): NOTE1, NOTE2... */
+export const noteId = (i: number) => `NOTE${i + 1}`;
+
 /** Compact plain text for LLM prompts. Every line carries its citation ID. */
 export function toPromptText(pack: DataPack): string {
   const lines = [
@@ -807,7 +810,7 @@ export function toPromptText(pack: DataPack): string {
     `SECTOR: ${pack.sector ?? "unknown"}${pack.industry ? ` / ${pack.industry}` : ""}`,
     `DATA AS OF: ${pack.asOf}`,
     ...(pack.notes.length
-      ? ["", "NOTES", ...pack.notes.map((n) => `- ${n}`)]
+      ? ["", "NOTES", ...pack.notes.map((n, i) => `[${noteId(i)}] ${n}`)]
       : []),
     "",
     "FACTS",

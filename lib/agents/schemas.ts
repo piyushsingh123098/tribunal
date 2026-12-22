@@ -101,7 +101,10 @@ type RawRebuttal = z.infer<ReturnType<typeof rebuttalSchema>>;
 type RawVerdict = z.infer<typeof verdictSchema>;
 
 export type Opening = Omit<RawOpening, "arguments"> & {
-  arguments: Flagged<RawOpening["arguments"][number]>[];
+  arguments: (Flagged<RawOpening["arguments"][number]> & {
+    /** Cites only price facts: strength capped at 2, can't decide the verdict. */
+    market_context?: true;
+  })[];
 };
 export type Rebuttal = Omit<RawRebuttal, "rebuttals"> & {
   rebuttals: Flagged<RawRebuttal["rebuttals"][number]>[];
@@ -113,6 +116,8 @@ export type VerdictByCode = {
   /** Sum of factor weights per side. */
   scores: { bull: number; bear: number };
   judge_stance: Stance;
+  /** The stance the weights give; published only when the Judge agrees (prompts v9+). */
+  weight_stance?: Stance;
 };
 
 export type Verdict = Omit<RawVerdict, "decisive_factors" | "stance"> &

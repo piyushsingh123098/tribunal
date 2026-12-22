@@ -109,8 +109,17 @@ export const isOneSided = (v: Pick<Verdict, "what_would_change_view">) =>
   );
 
 /** A lead this large in summed weights decides the stance. */
-export const STANCE_LEAD = 2;
+export const STANCE_LEAD = 3;
 export const HIGH_CONFIDENCE_LEAD = 3;
+
+/** Opening arguments may be market context; decisive factors need one per side. */
+export const isUnbalanced = (v: Pick<Verdict, "decisive_factors">) =>
+  !(["bull", "bear"] as const).every((side) =>
+    v.decisive_factors.some((f) => f.favours === side),
+  );
+
+/** Strength an argument citing only price facts may have. */
+export const MARKET_CONTEXT_STRENGTH = 2;
 
 /** Facts whose absence makes any verdict shaky. */
 const KEY_FACTS =
@@ -124,20 +133,24 @@ export function decideVerdict(pack: DataPack, v: Verdict): Verdict {
       .reduce((sum, f) => sum + f.weight, 0);
   const scores = { bull: total("bull"), bear: total("bear") };
   const lead = scores.bull - scores.bear;
-  const stance: Stance =
+  const weight_stance: Stance =
     lead >= STANCE_LEAD
       ? "Favourable"
       : lead <= -STANCE_LEAD
         ? "Cautious"
         : "Neutral";
+  // Publish only what the weights and the Judge agree on.
+  const agree = weight_stance === v.judge_stance;
+  const stance: Stance = agree ? weight_stance : "Neutral";
   const keyMissing = pack.missing.some((m) => KEY_FACTS.test(m));
   const confidence =
     keyMissing || Math.abs(lead) <= 1
       ? "low"
-      : Math.abs(lead) >= HIGH_CONFIDENCE_LEAD &&
+      : agree &&
+          Math.abs(lead) >= HIGH_CONFIDENCE_LEAD &&
           pack.notes.length === 0 &&
           pack.missing.length === 0
         ? "high"
         : "medium";
-  return { ...v, scores, stance, confidence };
+  return { ...v, scores, stance, weight_stance, confidence };
 }

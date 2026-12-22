@@ -394,7 +394,7 @@ describe("toPromptText", () => {
       assembleDataPack(bank, { ...snap, roce: null }, [], bankRow),
     );
     expect(text).toMatch(
-      /DATA AS OF: 2026-12-14\n\nNOTES\n- Bank metrics sourced/,
+      /DATA AS OF: 2026-12-14\n\nNOTES\n\[NOTE1\] Bank metrics sourced/,
     );
     expect(text).toContain("[F27] Gross NPA: 1.33% (company filing, Q2 FY27)");
   });

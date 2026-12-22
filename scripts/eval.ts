@@ -251,6 +251,10 @@ function targetsTable(results: Result[]): string {
             (v) => v.momentum_factors?.length ?? 0,
           ],
           [
+            "All decisive factors on one side",
+            (v) => (v.unbalanced_factors ? 1 : 0),
+          ],
+          [
             "Weak or one-sided conditions",
             (v) =>
               (v.weak_conditions?.length ?? 0) +
@@ -272,7 +276,7 @@ function targetsTable(results: Result[]): string {
       ]),
       [
         "Code stance agrees with the Judge's own",
-        `${reports.filter((r) => r.judge?.judge_stance && r.judge.judge_stance === r.judge.stance).length}/${reports.filter((r) => r.judge?.judge_stance).length}`,
+        `${reports.filter((r) => r.judge?.judge_stance && r.judge.judge_stance === (r.judge.weight_stance ?? r.judge.stance)).length}/${reports.filter((r) => r.judge?.judge_stance).length}`,
         "-",
         "",
       ],
@@ -304,6 +308,7 @@ function summaryTable(results: Result[]): string {
       "Stock",
       "Status",
       "Stance",
+      "Weights give",
       "Judge said",
       "Confidence",
       "Bull",
@@ -320,6 +325,7 @@ function summaryTable(results: Result[]): string {
             golden.ticker,
             r.status,
             r.judge?.stance ?? "-",
+            r.judge?.weight_stance ?? "-",
             r.judge?.judge_stance ?? "-",
             r.judge?.confidence ?? "-",
             r.judge?.scores.bull ?? "-",
@@ -333,6 +339,7 @@ function summaryTable(results: Result[]): string {
         : [
             golden.ticker,
             `error: ${error}`,
+            "-",
             "-",
             "-",
             "-",
@@ -362,7 +369,7 @@ function sideBySide(results: Result[]): string {
       row(
         "Stance",
         (v) =>
-          `**${v.stance}** (${v.confidence}; Judge said ${v.judge_stance ?? v.stance})`,
+          `**${v.stance}** (${v.confidence}; weights give ${v.weight_stance ?? v.stance}, Judge said ${v.judge_stance ?? v.stance})`,
       ),
       row(
         "Factor weights",

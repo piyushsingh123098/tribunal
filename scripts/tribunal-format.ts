@@ -1,6 +1,7 @@
 /** Plain-text rendering of a tribunal report for the terminal and eval files. */
 import type { Rebuttal } from "@/lib/agents/schemas";
 import type { SideCase, TribunalReport } from "@/lib/agents/tribunal";
+import { noteId } from "@/lib/data/pack";
 
 const WIDTH = 92;
 
@@ -39,7 +40,7 @@ function sideLines(name: string, c: SideCase, opponent: string): string[] {
   o.arguments.forEach((a, i) =>
     lines.push(
       wrap(
-        `${a.point} [${a.evidence.join(", ")}] strength ${a.strength}/5${flag(a.unverified)}`,
+        `${a.point} [${a.evidence.join(", ")}] strength ${a.strength}/5${a.market_context ? " (market context)" : ""}${flag(a.unverified)}`,
         `  ${i + 1}. `,
       ),
     ),
@@ -70,7 +71,7 @@ function verdictLines(r: TribunalReport): string[] {
     heading("VERDICT"),
     // Prompts v8+: code sets stance and confidence from the factor weights.
     v.judge_stance
-      ? `${v.stance.toUpperCase()}  (confidence ${v.confidence}; factor weights bull ${v.scores.bull}, bear ${v.scores.bear}; the Judge said ${v.judge_stance})`
+      ? `${v.stance.toUpperCase()}  (confidence ${v.confidence}; factor weights bull ${v.scores.bull}, bear ${v.scores.bear}${v.weight_stance ? ` give ${v.weight_stance}` : ""}; the Judge said ${v.judge_stance})`
       : `${v.stance.toUpperCase()}  (confidence ${v.confidence}, bull ${v.scores.bull}/10, bear ${v.scores.bear}/10)`,
     ...(v.stance_before_close_score_rule
       ? [
@@ -135,6 +136,9 @@ export function verificationLines(r: TribunalReport): string[] {
           (t) => `condition compares nothing: "${t}"`,
         ),
         ...(x.one_sided_conditions ? ["conditions point one way only"] : []),
+        ...(x.unbalanced_factors
+          ? ["all decisive factors favour one side"]
+          : []),
         ...(x.rebuttal_checks ?? [])
           .filter((c) => c.verdict !== "supported")
           .map(
@@ -166,7 +170,7 @@ export function verificationLines(r: TribunalReport): string[] {
 
 function evidenceLines(r: TribunalReport): string[] {
   const text = JSON.stringify([r.bull, r.bear, r.judge]);
-  const used = new Set(text.match(/\b[FN]\d+\b/g) ?? []);
+  const used = new Set(text.match(/\b(?:[FN]|NOTE)\d+\b/g) ?? []);
   return [
     heading("EVIDENCE USED"),
     ...r.pack.facts
@@ -177,6 +181,9 @@ function evidenceLines(r: TribunalReport): string[] {
       .map((n) =>
         wrap(`${n.headline} (${n.source}, ${n.date})`, `  ${n.id.padEnd(4)} `),
       ),
+    ...r.pack.notes.flatMap((n, i) =>
+      used.has(noteId(i)) ? [wrap(n, `  ${noteId(i).padEnd(5)} `)] : [],
+    ),
   ];
 }
 
