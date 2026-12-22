@@ -7,6 +7,15 @@ import {
   unbackedQualifiers,
   type QualifierMismatch,
 } from "./qualifiers";
+import {
+  decideVerdict,
+  isMomentumOnly,
+  isOneSided,
+  isWeakCondition,
+  lacksValuationArgument,
+  summaryLacksValuation,
+  uncomparedWords,
+} from "./reasoning";
 import type { Opening, Rebuttal, Verdict } from "./schemas";
 import { normalizeText } from "./text";
 
@@ -263,8 +272,18 @@ export type Verification = {
     where: string;
     claim: string;
   })[];
-  /** "What would change the view" entries that don't give a cited pack value. */
-  unanchored_conditions: string[];
+  /** Evaluative words ("thin", "premium") with no comparison between two pack facts. */
+  uncompared_words: { word: string; where: string }[];
+  /** Where a required valuation argument or view is missing: "arguments" or "summary". */
+  missing_valuation: string[];
+  /** Decisive factors that cite only price and momentum facts. */
+  momentum_factors: string[];
+  /** Conditions that compare nothing: no second pack value and no trend over time. */
+  weak_conditions: string[];
+  /** All conditions point the same way. */
+  one_sided_conditions?: true;
+  /** Does the Judge's account of each rebuttal match what was said? Filled in by the orchestrator. */
+  rebuttal_checks: NewsCheck[];
   /** The Judge listed no data limitations although the pack has some, so code copied them in. */
   limitations_filled?: true;
   /** Whether cited headlines support each claim. Filled in by the orchestrator. */
@@ -280,8 +299,16 @@ export const needsRegeneration = (v: Verification) =>
   v.unverified_numbers.length > 0 ||
   v.banned_terms.length > 0 ||
   v.qualifier_mismatches.length > 0 ||
-  v.unanchored_conditions.length > 0 ||
-  unsupportedNews(v).length > 0;
+  v.uncompared_words.length > 0 ||
+  v.missing_valuation.length > 0 ||
+  v.momentum_factors.length > 0 ||
+  v.weak_conditions.length > 0 ||
+  v.one_sided_conditions === true ||
+  unsupportedNews(v).length > 0 ||
+  misdescribedRebuttals(v).length > 0;
+
+export const misdescribedRebuttals = (v: Verification) =>
+  (v.rebuttal_checks ?? []).filter((c) => c.verdict === "not_supported");
 
 export const unsupportedNews = (v: Verification) =>
   v.news_checks.filter((c) => c.verdict === "not_supported");
@@ -294,7 +321,11 @@ class Checker {
     unverified_numbers: [],
     banned_terms: [],
     qualifier_mismatches: [],
-    unanchored_conditions: [],
+    uncompared_words: [],
+    missing_valuation: [],
+    momentum_factors: [],
+    weak_conditions: [],
+    rebuttal_checks: [],
     news_checks: [],
     dropped_items: 0,
   };
@@ -353,13 +384,17 @@ class Checker {
   text(where: string, text: string, evidence?: string[]): boolean {
     const banned = findBannedTerms(text);
     this.result.banned_terms.push(...banned);
+    const words = uncomparedWords(text, evidence);
+    this.result.uncompared_words.push(
+      ...words.map((word) => ({ word, where })),
+    );
     // IDs written inside the sentence count as cited too.
     const inline = text.match(/\bN\d+\b/g) ?? [];
     const cited = [
       ...new Set([...(evidence ?? this.cited), ...inline]),
     ].flatMap((id) => this.headlines.get(id) ?? []);
 
-    let ok = banned.length === 0;
+    let ok = banned.length === 0 && words.length === 0;
     const mismatches = unbackedQualifiers(text, [
       ...cited.map((h) => h.text),
       ...this.pack.notes,
@@ -402,18 +437,14 @@ class Checker {
     return ok;
   }
 
-  /** Each condition must give the current value of a fact or headline it cites. */
-  conditions(field: string, texts: string[]) {
-    this.texts(field, texts);
-    for (const t of texts) {
-      const numbers = extractNumbers(t, this.periods);
-      const sources = (t.match(/\b[FN]\d+\b/g) ?? []).flatMap((id) => [
-        ...this.factNumbers.filter((f) => f.id === id).map((f) => f.n),
-        ...(this.headlines.get(id)?.numbers ?? []),
-      ]);
-      if (!numbers.some((n) => sources.some((s) => numbersMatch(n, s))))
-        this.result.unanchored_conditions.push(t);
-    }
+  /** Each condition compares two pack values or gives one with a trend; both directions appear. */
+  conditions(field: string, conditions: Verdict["what_would_change_view"]) {
+    conditions.forEach((c, i) => this.text(`${field}[${i}]`, c.condition));
+    this.result.weak_conditions.push(
+      ...conditions.map((c) => c.condition).filter(isWeakCondition),
+    );
+    if (isOneSided({ what_would_change_view: conditions }))
+      this.result.one_sided_conditions = true;
   }
 
   texts(field: string, texts: string[]) {
@@ -426,6 +457,8 @@ export function verifyOpening(pack: DataPack, o: Opening): Verified<Opening> {
   const args = c.items("arguments", o.arguments, (a) => a.point);
   c.text("thesis", o.thesis);
   c.text("weakest_point_of_own_case", o.weakest_point_of_own_case);
+  if (lacksValuationArgument(pack, { ...o, arguments: args }))
+    c.result.missing_valuation.push("arguments");
   return { output: { ...o, arguments: args }, result: c.result };
 }
 
@@ -439,16 +472,6 @@ export function verifyRebuttal(
   return { output: { ...r, rebuttals }, result: c.result };
 }
 
-/** A lead this small is noise: the same stock flips sides between runs. */
-export const CLOSE_SCORE_LEAD = 1;
-
-/** Record a near tie as Neutral, whatever the Judge called it. */
-export function applyCloseScoreRule(v: Verdict): Verdict {
-  const lead = Math.abs(v.scores.bull - v.scores.bear);
-  if (lead > CLOSE_SCORE_LEAD || v.stance === "Neutral") return v;
-  return { ...v, stance: "Neutral", stance_before_close_score_rule: v.stance };
-}
-
 export function verifyVerdict(pack: DataPack, v: Verdict): Verified<Verdict> {
   const c = new Checker(pack);
   const factors = c.items(
@@ -456,7 +479,13 @@ export function verifyVerdict(pack: DataPack, v: Verdict): Verified<Verdict> {
     v.decisive_factors,
     (f) => `${f.factor.replace(/\.$/, "")}. ${f.why_it_stands}`,
   );
+  factors.forEach((f, i) => {
+    if (isMomentumOnly(f.evidence))
+      c.result.momentum_factors.push(`decisive_factors[${i}]`);
+  });
   c.text("summary", v.summary);
+  if (summaryLacksValuation(v.summary))
+    c.result.missing_valuation.push("summary");
   c.conditions("what_would_change_view", v.what_would_change_view);
   c.texts("data_limitations", v.data_limitations);
   // An empty list hides the pack's caveats (ICICIBANK's bank notes, twice).
@@ -464,7 +493,7 @@ export function verifyVerdict(pack: DataPack, v: Verdict): Verified<Verdict> {
   const fill = v.data_limitations.length === 0 && fromPack.length > 0;
   if (fill) c.result.limitations_filled = true;
   return {
-    output: applyCloseScoreRule({
+    output: decideVerdict(pack, {
       ...v,
       decisive_factors: factors,
       ...(fill ? { data_limitations: fromPack } : {}),
@@ -488,9 +517,33 @@ export function verificationFeedback(v: Verification): string {
     lines.push(
       `Wrong description of a figure: ${v.qualifier_mismatches.map((m) => `"${m.text}" in ${m.where}, but the pack's figure is ${m.expected}`).join("; ")}. Describe it as the pack does.`,
     );
-  if (v.unanchored_conditions.length)
+  if (v.uncompared_words.length)
     lines.push(
-      `These what_would_change_view entries don't give a current pack value with its ID: ${v.unanchored_conditions.map((t) => `"${t}"`).join(", ")}. Write them like "Operating margin falls below its current 31.2% [F13]", using the pack's own figure for that ID.`,
+      `Evaluative words without a comparison: ${v.uncompared_words.map((w) => `"${w.word}" in ${w.where}`).join(", ")}. Compare two facts from the pack and cite both (e.g. P/E against earnings growth), or write "the pack has no peer or history data".`,
+    );
+  if (v.missing_valuation.includes("arguments"))
+    lines.push(
+      "No argument is about valuation. Add one that compares the P/E or P/B with ROE, ROCE or growth from the pack (for a bank, P/B with ROE), citing both IDs.",
+    );
+  if (v.missing_valuation.includes("summary"))
+    lines.push(
+      "The summary gives no view of valuation. Say whether the P/E or P/B is justified by the pack's ROE, ROCE or growth.",
+    );
+  if (v.momentum_factors.length)
+    lines.push(
+      `${v.momentum_factors.join(", ")} cite only price and momentum facts. Price moves are context, not a decisive factor: replace them with business facts.`,
+    );
+  if (v.weak_conditions.length)
+    lines.push(
+      `These what_would_change_view conditions compare nothing: ${v.weak_conditions.map((t) => `"${t}"`).join(", ")}. Compare two pack values with both IDs ("ROCE [F12] falls below ROE [F11]") or give one with a direction over time ("Net NPA [F28] rises for two more quarters").`,
+    );
+  if (v.one_sided_conditions)
+    lines.push(
+      'what_would_change_view needs at least one condition "towards": "Favourable" and one "towards": "Cautious".',
+    );
+  for (const c of misdescribedRebuttals(v))
+    lines.push(
+      `${c.where}: why_it_stands misdescribes the rebuttal (${c.reason}). Quote or closely paraphrase what the rebuttal actually said.`,
     );
   for (const c of unsupportedNews(v))
     lines.push(

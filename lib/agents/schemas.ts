@@ -62,16 +62,15 @@ export const rebuttalSchema = (opponentArguments: number) =>
     concessions: z.array(text),
   });
 
-const score = z.number().min(1).max(10);
-
 /** How the other side's rebuttal left a factor. */
 export const REBUTTAL_EFFECTS = ["not_answered", "failed", "weakened"] as const;
 
 export const STANCES = ["Favourable", "Neutral", "Cautious"] as const;
+export type Stance = (typeof STANCES)[number];
 
 export const verdictSchema = z.object({
+  /** The Judge's own call. Code sets the official stance from the weights. */
   stance: z.enum(STANCES),
-  confidence,
   summary: words(90),
   decisive_factors: z
     .array(
@@ -81,11 +80,19 @@ export const verdictSchema = z.object({
         evidence,
         rebuttal_effect: z.enum(REBUTTAL_EFFECTS),
         why_it_stands: words(50),
+        weight: z.union([z.literal(1), z.literal(2), z.literal(3)]),
       }),
     )
     .length(3),
-  scores: z.object({ bull: score, bear: score }),
-  what_would_change_view: z.array(text).min(2).max(3),
+  what_would_change_view: z
+    .array(
+      z.object({
+        condition: text,
+        towards: z.enum(["Favourable", "Cautious"]),
+      }),
+    )
+    .min(2)
+    .max(4),
   data_limitations: z.array(text),
 });
 
@@ -99,8 +106,29 @@ export type Opening = Omit<RawOpening, "arguments"> & {
 export type Rebuttal = Omit<RawRebuttal, "rebuttals"> & {
   rebuttals: Flagged<RawRebuttal["rebuttals"][number]>[];
 };
-export type Verdict = Omit<RawVerdict, "decisive_factors"> & {
-  decisive_factors: Flagged<RawVerdict["decisive_factors"][number]>[];
-  /** The Judge's own stance, when code changed it because the scores were too close. */
-  stance_before_close_score_rule?: RawVerdict["stance"];
+/** What code adds to the Judge's answer: the official stance, confidence and weight totals. */
+export type VerdictByCode = {
+  stance: Stance;
+  confidence: z.infer<typeof confidence>;
+  /** Sum of factor weights per side. */
+  scores: { bull: number; bear: number };
+  judge_stance: Stance;
 };
+
+export type Verdict = Omit<RawVerdict, "decisive_factors" | "stance"> &
+  VerdictByCode & {
+    decisive_factors: Flagged<RawVerdict["decisive_factors"][number]>[];
+    /** Reports before prompts v8: the Judge's call when a near tie was recorded as Neutral. */
+    stance_before_close_score_rule?: Stance;
+  };
+
+/**
+ * Parse a verdict. Code fields start as the Judge's stance and empty totals;
+ * verification sets them from the factor weights.
+ */
+export const verdictInput = verdictSchema.transform((raw): Verdict => ({
+  ...raw,
+  judge_stance: raw.stance,
+  confidence: "medium",
+  scores: { bull: 0, bear: 0 },
+}));

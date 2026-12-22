@@ -70,7 +70,11 @@ export const testPack: DataPack = {
 export const opening = (over: Partial<Opening> = {}): Opening => ({
   thesis: "A profitable utility at a full price.",
   arguments: [
-    { point: "ROE is 18.0%.", evidence: ["F11"], strength: 4 },
+    {
+      point: "ROE of 18.0% supports a P/E of 42.3x.",
+      evidence: ["F11", "F7"],
+      strength: 4,
+    },
     { point: "Debt is low at 0.35x equity.", evidence: ["F15"], strength: 3 },
     { point: "Volumes rose 12% in November.", evidence: ["N2"], strength: 2 },
   ],
@@ -97,7 +101,9 @@ export const rebuttal = (over: Partial<Rebuttal> = {}): Rebuttal => ({
 });
 
 export const verdict = (over: Partial<Verdict> = {}): Verdict => ({
-  stance: "Neutral",
+  // What code sets from the weights below: bull 3 + 1 against bear 2.
+  stance: "Favourable",
+  judge_stance: "Neutral",
   confidence: "medium",
   summary: "Good returns, but a P/E of 42.3x leaves little room.",
   decisive_factors: [
@@ -107,6 +113,7 @@ export const verdict = (over: Partial<Verdict> = {}): Verdict => ({
       evidence: ["F11"],
       rebuttal_effect: "failed",
       why_it_stands: "The rebuttal cited no evidence against it.",
+      weight: 3,
     },
     {
       factor: "P/E of 42.3x",
@@ -114,6 +121,7 @@ export const verdict = (over: Partial<Verdict> = {}): Verdict => ({
       evidence: ["F7"],
       rebuttal_effect: "weakened",
       why_it_stands: "Growth explains part of it, not all.",
+      weight: 2,
     },
     {
       factor: "Low debt",
@@ -121,12 +129,19 @@ export const verdict = (over: Partial<Verdict> = {}): Verdict => ({
       evidence: ["F15"],
       rebuttal_effect: "not_answered",
       why_it_stands: "The Bear never addressed it.",
+      weight: 1,
     },
   ],
-  scores: { bull: 6, bear: 6 },
+  scores: { bull: 4, bear: 2 },
   what_would_change_view: [
-    "P/E falls below its current 42.3x [F7]",
-    "ROE drops below 18.0% [F11]",
+    {
+      condition: "ROE [F11] keeps rising for two more quarters",
+      towards: "Favourable",
+    },
+    {
+      condition: "Debt to equity [F15] rises above the current ratio [F16]",
+      towards: "Cautious",
+    },
   ],
   data_limitations: ["EV/EBITDA is missing"],
   ...over,

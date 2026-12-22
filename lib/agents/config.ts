@@ -54,4 +54,4 @@ export const EXPECTED_OUTPUT_TOKENS = 1_000;
 export const CALL_TIMEOUT_MS = 60_000;
 
 /** Bump with every prompt change and record its effect in evals/CHANGELOG.md. */
-export const PROMPT_VERSION = "v7";
+export const PROMPT_VERSION = "v8";

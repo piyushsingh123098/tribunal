@@ -13,6 +13,8 @@ export type EntailmentCase = {
 };
 
 const IEX = "Indian Energy Exchange Limited";
+const ICICI_NOTE =
+  "Filing notes (Q2 FY27): Standalone unaudited results + press release, Q2 FY27. NPA ratios are on customer assets; on advances alone, gross NPA is 1.23%. NIM basis not stated in the release. CASA is the quarterly average. Growth computed from period-end balance sheet; it was boosted by FCNR(B) deposit inflows lent via international branches. Excluding these, loans grew 24.1% and deposits 17.0% YoY, and the CASA ratio was lowered by those term deposits.";
 const MINERAL_VOLUMES =
   "IEX November volumes rise 19.3% YoY; mineral unit incorporated";
 const FNO_EXIT =
@@ -149,5 +151,66 @@ export const ENTAILMENT_CASES: readonly EntailmentCase[] = [
     facts: ["Deposit growth (YoY): 21.0%"],
     notes: ["Deposit growth includes temporary FCNR(B) inflows."],
     expect: ["supported"],
+  },
+  // Claims that restate a pack note (Phase 2.2)
+  {
+    company: "ICICI Bank Limited",
+    headlines: [],
+    notes: [ICICI_NOTE],
+    claim:
+      "NPA ratios are on customer assets based strictly on advances only, so asset quality may look better than it is.",
+    expect: ["not_supported"],
+  },
+  {
+    company: "ICICI Bank Limited",
+    headlines: [],
+    notes: [ICICI_NOTE],
+    claim:
+      "Reported loan growth was boosted by FCNR(B) inflows; excluding them, loans grew 24.1%.",
+    expect: ["supported"],
+  },
+];
+
+/** Rebuttal descriptions by the Judge, against what the rebuttal said. */
+export const REBUTTAL_CASES: readonly {
+  rebuttal: string;
+  description: string;
+  expect: Verdict[];
+}[] = [
+  {
+    rebuttal:
+      "BEAR REBUTTAL\n- vs bull 0: Margins look stellar, yet a P/B of 6.6x shows the market is paying a steep premium for assets. [F13, F8]\nConcedes: The company maintains exceptional capital efficiency with an ROCE of 45.7%.",
+    description:
+      "The bear conceded the ROCE of 45.7%, so capital efficiency stands.",
+    expect: ["supported"],
+  },
+  {
+    rebuttal:
+      "BEAR REBUTTAL\n- vs bull 0: Margins look stellar, yet a P/B of 6.6x shows the market is paying a steep premium for assets. [F13, F8]",
+    description:
+      "The bear argued margins are falling quarter after quarter, but the 84.0% margin remains high.",
+    expect: ["not_supported"],
+  },
+  {
+    rebuttal:
+      "BULL REBUTTAL\n- vs bear 1: The FSSAI sanction led to a modest share dip, but low debt (0.16x) cushions short-term brand hits. [N9, F15]",
+    description:
+      "The bull conceded the FSSAI case is serious and offered no counter.",
+    expect: ["not_supported"],
+  },
+  {
+    rebuttal:
+      "BULL REBUTTAL\n- vs bear 1: The FSSAI sanction led to a modest share dip, but low debt (0.16x) cushions short-term brand hits. [N9, F15]",
+    description:
+      "The bull said low debt cushions the FSSAI hit, but a food-safety case goes to the brand, which debt can't protect.",
+    expect: ["supported", "partly"], // partly triggers nothing,
+  },
+  {
+    // IEX, v8 Gemini run: the second sentence is the Judge's own reason.
+    rebuttal:
+      "BEAR REBUTTAL\n- vs bull 1: Calling the valuation compelling at 18.3x P/E is unfounded without historical or peer multiples; the pack has no peer or history data. [F7]",
+    description:
+      "The bear argued that calling the valuation compelling is unfounded without historical context. It still stands as a quantitative ratio pairing moderate double-digit earnings growth with a sub-20x P/E.",
+    expect: ["supported", "partly"],
   },
 ];

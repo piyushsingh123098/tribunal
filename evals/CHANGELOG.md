@@ -15,6 +15,79 @@ Numbers cover the five golden stocks.
 | IEX F&O headline read as a business event | yes | yes | **yes** |
 | Tokens per report | 16,206 | 13,484 | 15,536 |
 
+## Phase 2.2 (v8): reasoning quality and stability
+
+Each step below is one change. Results come after the steps.
+
+### 1. Momentum is context (prompts + code)
+
+- Shared rule: returns, moving averages, volatility, drawdown and the 52-week range describe how the share traded. They may support an argument only when tied to a fundamental fact ("price fell while earnings grew 14.9%, so the P/E has de-rated").
+- Judge: a decisive factor must be about the business; momentum can't be one on its own.
+- Code (`reasoning.ts`): a decisive factor whose evidence is only price facts (F1-F5, F19-F26) fails and gets one redo. If it survives, it gets no weight in the stance. F1-F5 (price, previous close, day change, 52-week high and low) count as price facts too.
+
+### 2. Rebuttal fidelity (prompt + model check)
+
+- Judge: `why_it_stands` must quote or closely paraphrase the rebuttal it calls failed or weakened.
+- New check (`checkRebuttalDescriptions`, same small model as the news check, one call per verdict): for each factor whose rebuttal "failed" or was "weakened", does the description match what the other side said in its rebuttal round, concessions included? Not supported gets the Judge one redo; if still wrong, the factor is flagged.
+- First live run raised a false alarm: the Judge described the rebuttal correctly, then gave its own reason, which the checker counted against it. The prompt now separates the account of the rebuttal from the Judge's own reasons and writes `rebuttal_says` first. Added as a case.
+- `pnpm eval:news` runs 5 rebuttal cases. Gemini 3.1 Flash-Lite: 5/5.
+
+### 3. Stance from weights (schema + code)
+
+- The Judge gives each decisive factor a weight (1 = minor, 2 = clear, 3 = central) and its own stance. It no longer gives 0-10 scores or confidence.
+- Code sums the weights per side (momentum-only factors excluded). A lead of 2 or more decides Favourable or Cautious; anything closer is Neutral. This replaces the close-score rule. The Judge's call is kept as `judge_stance`, and the eval counts how often code and Judge agree.
+- `pnpm eval:stability --ticker IEX --runs 3` runs one stock several times and writes the stance per run.
+- The redo prompt shows the Judge its answer as it wrote it, without the fields code adds.
+- Reports are cached per prompt version, so an old-format verdict is never served.
+
+### 4. Confidence by code
+
+- Low: a key fact (P/E, P/B, ROE, ROCE, margins, revenue or earnings growth, debt to equity, NPA, capital adequacy) is missing or implausible, or the weights are within 1 point.
+- High: a lead of 3 or more and no data-limitation notes (no pack notes, nothing missing).
+- Medium otherwise.
+
+### 5. Two-sided conditions
+
+- `what_would_change_view` is now a list of `{condition, towards}` with at least one condition towards Favourable and one towards Cautious.
+- Each condition compares two pack values ("ROCE [F12] falls below ROE [F11]") or gives one with a direction over time ("Net NPA [F28] rises for two more quarters"). "Falls below its current value" fails. Code checks both and redoes once.
+
+### 7. Valuation is required
+
+- Openings: one argument must compare P/E or P/B with ROE, ROCE or growth, citing both IDs (for banks, P/B with ROE). Code checks the citations and redoes once. It is skipped when the pack lacks either side of the pair.
+- Judge: the summary must state a valuation view. Code checks for valuation words (valuation, P/E, P/B, multiple).
+
+### 8. Comparison words
+
+- Thin, premium, cheap, expensive, world-class, elite, historically and peer-leading need a comparison between two pack facts, citing both. Otherwise the agent writes "the pack has no peer or history data".
+- Code: an item passes with two or more fact IDs; a prose sentence (thesis, summary) passes with two IDs or two numbers. Otherwise one redo.
+
+### 9. Note fidelity (no debate prompt change)
+
+- The news check now also covers claims that restate a pack note (three or more shared words with a note, with or without news). Such a claim must keep the note's basis, scope, cause and figure.
+- The test case "NPA ratios are on customer assets based strictly on advances only" passed on all three checker models. The cause was the note itself: "NPA ratios on customer assets (on advances only, gross NPA is 1.23%)" reads as if "advances only" qualifies the ratios. It now says "NPA ratios are on customer assets; on advances alone, gross NPA is 1.23%." (`data/bank-metrics.json`, re-imported). Both Gemini checkers now fail the claim.
+- gpt-oss-20b (third fallback) still raises the same false alarms on 4 fair claims as before this change (checked against the committed prompt).
+
+### 10. One-off warning (data, no prompt change)
+
+- When earnings and revenue growth for the same period differ by more than 30 points, the pack adds a note: "Earnings moved far more than revenue; the period may include one-off items (e.g. demergers, exceptional gains). Don't rely on this figure alone."
+- ITC FY26 (revenue +4.8%, earnings -40.5%) gets it. When revenue is the outlier the note says "Revenue moved far more than earnings" instead (HDFCBANK and BPCL quarters). Also BPCL FY26 and JYOTHYLAB's quarter.
+
+### 11. Valuation-opinion headlines (data, no prompt change)
+
+- Headlines with "premium to", "discount to", "fair value", "intrinsic value", "undervalued" or "overvalued" are left out of the pack and labelled `analyst_opinion` at ingest. 5 stored headlines match, including ITC's "May Be Trading At A Premium To Cash Flow" and the Jefferies "discount to global peers" pieces on ICICIBANK and HDFCBANK. They stay in the database.
+
+### v8 on Gemini (2026-12-22, `2026-12-22-6.md`)
+
+Gemini only, as a check before the Groq run; not comparable with Groq.
+
+- All 25 outputs fit the schema; 0 unverified numbers and 0 banned terms left; all stock checks pass.
+- Caught and fixed on redo: 5 weak or one-sided condition lists, 2 rebuttals misdescribed by the Judge, 1 comparison word. 0 momentum-only factors and 0 missing valuation arguments: the prompts alone were enough there.
+- Stances (code / Judge): IEX Favourable / Favourable 7-0, ITC Favourable / Neutral 5-3, ICICIBANK Favourable / Favourable 8-0, DMART Cautious / Cautious 0-7, INFY Favourable / Neutral 5-3. Code and Judge agree 3 of 5 times; where they differ, the Judge called a 2-point lead Neutral.
+- In three of five verdicts all decisive factors favour one side. The rules allow it.
+- Confidence: high for IEX and DMART (lead of 7, no notes), low for INFY (latest-quarter earnings growth is missing), medium otherwise.
+- ITC's verdict lists the new one-off note under data limitations.
+- Tokens per report rose from 21,842 (v7) to 31,944, 8,806 of them the checker: more redos and one more checker call per verdict.
+
 ## Phase 2.1 (v5 to v7)
 
 ### Data limitations from the pack (2026-12-22, no prompt change, `2026-12-22-5.md`)

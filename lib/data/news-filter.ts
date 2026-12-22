@@ -65,6 +65,14 @@ const PRICE_STREAK = /52[- ]week (low|high) streak/i;
 const ANALYST_OPINION =
   /\btarget\b|\btargets\b(?! \d)|(top|preferred) picks|undervalued|overvalued|buy or sell|should you buy|worth it/i;
 
+/** Someone's view of the share's worth: an opinion, not news about the business. */
+const VALUATION_OPINION =
+  /\b(?:premium to|discount to|fair value|intrinsic value|undervalued|overvalued)\b/i;
+
+/** True for "May Be Trading At A Premium To Cash Flow" and the like. */
+export const isValuationOpinion = (headline: string): boolean =>
+  VALUATION_OPINION.test(headline);
+
 /** Market or sector roundups: kept only if the company is named early on. */
 const ROUNDUP = /\b(nifty|sensex|stocks|stock markets?|sectors?|sectoral)\b/i;
 const ROUNDUP_NAME_WITHIN = 60;
@@ -108,7 +116,8 @@ export function irrelevanceReason(
     (PRICE_PAGE.test(headline) && PRICE_MOVE.test(headline))
   )
     return "price_move";
-  if (ANALYST_OPINION.test(headline)) return "analyst_opinion";
+  if (ANALYST_OPINION.test(headline) || isValuationOpinion(headline))
+    return "analyst_opinion";
   const rule = COMPANY_RULES[company.symbol];
   const aliases = rule?.aliases ?? [
     company.symbol,

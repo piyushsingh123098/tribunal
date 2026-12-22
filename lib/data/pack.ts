@@ -2,6 +2,7 @@ import type { AdminClient } from "@/lib/db/server";
 import type { Database } from "@/lib/db/types";
 import { isBankMetricsStale, type BankMetricField } from "./banks";
 import type { QualityFlag, QualityReason } from "./bounds";
+import { isValuationOpinion } from "./news-filter";
 import { TickerNotFoundError } from "./errors";
 import {
   NOT_APPLICABLE_FOR_FINANCIALS,
@@ -478,6 +479,8 @@ export const FACT_DEFS: readonly FactDef[] = [
 ];
 
 export const MAX_PACK_NEWS = 15;
+/** Extra rows to load so headlines left out of the pack get replaced. */
+const SPARE_NEWS = 10;
 
 export const NOTE_BANK_METRICS_UNAVAILABLE =
   "Financial company: bank-specific metrics (NPA, NIM, CASA, capital adequacy) are unavailable. Treat balance-sheet analysis as limited.";
@@ -495,6 +498,14 @@ export const noteGrowthDiverges = (
   annual: number,
 ) =>
   `Quarterly ${what} growth (${formatValue(quarterly, "signedPct")}) differs sharply from full-year growth (${formatValue(annual, "signedPct")}); the quarter may include one-off items or data errors. Don't rely on the quarterly figure alone.`;
+/** Earnings and revenue growth for one period this far apart (decimals) suggest one-offs. */
+export const ONE_OFF_GAP = 0.3;
+export const noteOneOff = (period: string, revenue: number, earnings: number) =>
+  `${period}: revenue ${formatValue(revenue, "signedPct")}, earnings ${formatValue(earnings, "signedPct")}. ${
+    Math.abs(earnings) >= Math.abs(revenue)
+      ? "Earnings moved far more than revenue"
+      : "Revenue moved far more than earnings"
+  }; the period may include one-off items (e.g. demergers, exceptional gains). Don't rely on this figure alone.`;
 export const noteBasisDiffers = (metric: string) =>
   `${metric} figures aren't directly comparable between the covered banks: they use different or unstated bases.`;
 
@@ -691,7 +702,23 @@ export function assembleDataPack(
       notes.push(noteGrowthDiverges(what, quarterly, annual));
   }
 
+  for (const [period, suffix] of [
+    ["Latest quarter", "yoy"],
+    [snapshot.fiscal_year ?? "Last full year", "annual"],
+  ] as const) {
+    const revenue = snapshot[`revenue_growth_${suffix}`];
+    const earnings = snapshot[`earnings_growth_${suffix}`];
+    if (
+      revenue !== null &&
+      earnings !== null &&
+      Math.abs(earnings - revenue) > ONE_OFF_GAP
+    )
+      notes.push(noteOneOff(period, revenue, earnings));
+  }
+
   const newsItems: NewsItem[] = news
+    // Opinions on the share's worth; the rows stay in the database.
+    .filter((n) => !isValuationOpinion(n.headline))
     .sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at))
     .slice(0, MAX_PACK_NEWS)
     .map((n, i) => ({
@@ -736,7 +763,7 @@ export async function loadPackRows(ticker: string, db: AdminClient) {
       .select("headline, source, url, published_at, sources_count")
       .eq("ticker", ticker)
       .order("published_at", { ascending: false })
-      .limit(MAX_PACK_NEWS),
+      .limit(MAX_PACK_NEWS + SPARE_NEWS),
     db
       .from("bank_metrics")
       .select("*")

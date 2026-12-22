@@ -6,8 +6,11 @@
  *   pnpm eval:news --backup      only Gemini's backup model
  */
 import { existsSync } from "node:fs";
-import { ENTAILMENT_CASES } from "@/evals/entailment-cases";
-import { checkNewsClaims } from "@/lib/agents/entailment";
+import { ENTAILMENT_CASES, REBUTTAL_CASES } from "@/evals/entailment-cases";
+import {
+  checkNewsClaims,
+  checkRebuttalDescriptions,
+} from "@/lib/agents/entailment";
 import {
   callChecker,
   callCheckerBackup,
@@ -35,7 +38,7 @@ async function main() {
       sector: null,
       industry: null,
       asOf: "2026-12-21",
-      notes: cases.flatMap((c) => c.notes ?? []),
+      notes: [...new Set(cases.flatMap((c) => c.notes ?? []))],
       facts: cases
         .flatMap((c) => c.facts ?? [])
         .map((f, i) => {
@@ -82,9 +85,24 @@ async function main() {
       );
     });
   }
-  console.log(
-    `\n${ENTAILMENT_CASES.length - wrong}/${ENTAILMENT_CASES.length} as expected`,
+  const { checks } = await checkRebuttalDescriptions(
+    REBUTTAL_CASES.map((c, i) => ({
+      where: `item ${i}`,
+      text: c.description,
+      rebuttal: c.rebuttal,
+    })),
+    llm,
   );
+  checks.forEach((r, i) => {
+    const c = REBUTTAL_CASES[i]!;
+    const ok = c.expect.includes(r.verdict);
+    if (!ok) wrong++;
+    console.log(
+      `${ok ? "ok   " : "WRONG"} rebuttal ${r.verdict} (want ${c.expect.join(" or ")}): ${c.description}\n        ${r.reason}`,
+    );
+  });
+  const total = ENTAILMENT_CASES.length + REBUTTAL_CASES.length;
+  console.log(`\n${total - wrong}/${total} as expected`);
   process.exitCode = wrong ? 1 : 0;
 }
 

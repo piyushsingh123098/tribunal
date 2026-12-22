@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { testPack } from "./__fixtures__";
-import { checkNewsClaims } from "./entailment";
+import { checkNewsClaims, paraphrasesNote } from "./entailment";
 import type { CallLLM, LLMCall } from "./llm";
 
 const claim = (text: string, evidence: string[], i = 0) => ({
@@ -113,4 +113,43 @@ describe("checkNewsClaims", () => {
     await checkNewsClaims(pack, [claim("x", ["N1"])], llm);
     expect(seen[0]).toContain("changed which SHARES it lists");
   });
+
+  it("checks claims that restate a pack note, even without news", async () => {
+    const note =
+      "Filing notes (Q2 FY27): NPA ratios are on customer assets; on advances alone, gross NPA is 1.23%. NIM basis not stated in the release.";
+    const pack = { ...testPack, notes: [note] };
+    const { llm, seen } = answering([
+      { claim: 0, verdict: "not_supported", reason: "changes the basis" },
+    ]);
+    const { checks } = await checkNewsClaims(
+      pack,
+      [
+        claim(
+          "NPA ratios are on customer assets based strictly on advances only, so asset quality looks better than it is.",
+          ["F27"],
+        ),
+        claim("ROE is 18.0%", ["F11"], 1),
+      ],
+      llm,
+    );
+    expect(seen[0]).toContain("CLAIM 0 (restates the NOTES): NPA ratios");
+    expect(seen[0]).not.toContain("ROE is 18.0%");
+    expect(checks).toMatchObject([
+      { where: "arguments[0]", news: [], verdict: "not_supported" },
+    ]);
+  });
+});
+
+describe("paraphrasesNote", () => {
+  const notes = [
+    "Filing notes (Q2 FY27): NPA ratios are on customer assets; on advances alone, gross NPA is 1.23%. CASA is the quarterly average.",
+  ];
+  it.each([
+    "NPA ratios are on customer assets based strictly on advances only",
+    "Gross NPA on advances alone is 1.23%, higher than the customer-asset ratio",
+  ])("matches: %s", (t) => expect(paraphrasesNote(t, notes)).toBe(true));
+  it.each(["ROE of 16.5% beats the cost of equity", "Net NPA is low at 0.30%"])(
+    "ignores: %s",
+    (t) => expect(paraphrasesNote(t, notes)).toBe(false),
+  );
 });

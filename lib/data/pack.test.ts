@@ -277,7 +277,9 @@ describe("assembleDataPack (financial)", () => {
 
 describe("growth divergence note", () => {
   const notes = (over: Partial<typeof snap>) =>
-    assembleDataPack(iex, { ...snap, ...over }, []).notes;
+    assembleDataPack(iex, { ...snap, ...over }, []).notes.filter((n) =>
+      n.startsWith("Quarterly"),
+    );
 
   it("warns for HDFCBANK revenue (+80.8% vs +5.2%) and keeps both facts", () => {
     const p = assembleDataPack(
@@ -309,6 +311,69 @@ describe("growth divergence note", () => {
     expect(
       notes({ earnings_growth_yoy: 2, earnings_growth_annual: null }),
     ).toEqual([]);
+  });
+});
+
+describe("one-off note", () => {
+  const notes = (over: Partial<typeof snap>) =>
+    assembleDataPack(iex, { ...snap, ...over }, []).notes.filter((n) =>
+      n.includes("moved far more than"),
+    );
+
+  it("warns for ITC FY26 (revenue +4.8%, earnings -40.5%)", () => {
+    // ITC's latest quarter (+3.9% vs -18.8%) stays under 30 points.
+    expect(
+      notes({
+        fiscal_year: "FY26",
+        revenue_growth_yoy: 0.039,
+        earnings_growth_yoy: -0.188,
+        revenue_growth_annual: 0.048,
+        earnings_growth_annual: -0.405,
+      }),
+    ).toEqual([
+      "FY26: revenue +4.8%, earnings -40.5%. Earnings moved far more than revenue; the period may include one-off items (e.g. demergers, exceptional gains). Don't rely on this figure alone.",
+    ]);
+  });
+
+  it("checks the latest quarter too", () => {
+    expect(
+      notes({ revenue_growth_yoy: 0.1, earnings_growth_yoy: 0.45 }),
+    ).toEqual([
+      expect.stringMatching(
+        /^Latest quarter: revenue \+10\.0%, earnings \+45\.0%\./,
+      ),
+    ]);
+  });
+
+  it("names revenue when revenue is the outlier (HDFCBANK quarter)", () => {
+    expect(
+      notes({ revenue_growth_yoy: 0.808, earnings_growth_yoy: 0.213 }),
+    ).toEqual([
+      expect.stringContaining("Revenue moved far more than earnings;"),
+    ]);
+  });
+
+  it("stays quiet within 30 points or when a figure is missing", () => {
+    expect(
+      notes({ revenue_growth_annual: 0.1, earnings_growth_annual: 0.39 }),
+    ).toEqual([]);
+    expect(notes({ earnings_growth_annual: null })).toEqual([]);
+  });
+});
+
+describe("valuation-opinion headlines", () => {
+  it("leaves them out of the pack and fills the slot", () => {
+    const many = Array.from({ length: 16 }, (_, i) => ({
+      ...news[0]!,
+      headline:
+        i === 0
+          ? "ITC (NSEI:ITC) Stock May Be Trading At A Premium To Cash Flow"
+          : `IEX story ${i}`,
+      published_at: new Date(Date.UTC(2026, 11, 14) - i * 3.6e6).toISOString(),
+    }));
+    const { news: items } = assembleDataPack(iex, snap, many);
+    expect(items).toHaveLength(15);
+    expect(items[0]).toMatchObject({ id: "N1", headline: "IEX story 1" });
   });
 });
 

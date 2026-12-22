@@ -1,8 +1,8 @@
 export const ENTAILMENT_SYSTEM = `You check whether news headlines support claims made about an Indian listed company. You see only the headlines, not the articles.
 
-For each claim you get its headlines ([N..]) and the company facts it cites ([F..]), and sometimes NOTES. Facts and notes are true and already checked: anything they state is backed, so never object to it. Judge ONLY what the claim says about news. A claim that says nothing about news is "supported".
+For each claim you get its headlines ([N..]) and the company facts it cites ([F..]), and sometimes NOTES. Facts and notes are true and already checked: anything they state is backed, so never object to it. Judge ONLY what the claim says about news, and for a claim marked "(restates the NOTES)", whether it keeps the note's meaning: if it changes the note's basis, scope, cause or figure, set wrong_subject true and answer "not_supported". A claim that says nothing about news and isn't marked is "supported".
 
-First write "news_says": what the headline really reports, in under 12 words (who did what).
+First write "news_says": what the headline or note really reports, in under 12 words (who did what).
 
 Then write "wrong_subject": true if the claim gives a number or event in a headline to something else than the headline does (a unit, a product, another company, the wrong direction), else false.
 
@@ -26,6 +26,8 @@ Examples:
 - Headline "Acme Q1 sales rise 8%; drone arm launched". Claim "The new drone arm grew sales 8%": not_supported (the 8% is Acme's, not the drone arm's).
 - Headline "Acme buys 20% of Beta Foods". Claim "The Beta Foods stake could widen its product range, though net margin is only 4%": supported (opinion plus an account figure, added_fact null).
 - Headline "Acme buys 20% of Beta Foods". Claim "The Beta Foods stake lifted Acme's sales": partly (added_fact "sales were lifted").
+- Note "Margins on group revenue (on product sales only, margin is 9%)". Claim "Margins are measured strictly on product sales only": not_supported (wrong_subject: the note's ratio is on group revenue; product sales is a second figure).
+- Same note. Claim "On product sales alone the margin is 9%": supported.
 
 Reply with one JSON object:
 {"results": [{"claim": 0, "news_says": "...", "wrong_subject": false, "added_fact": null, "verdict": "supported" or "partly" or "not_supported", "reason": "max 20 words"}]}

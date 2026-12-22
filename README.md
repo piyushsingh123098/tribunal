@@ -18,6 +18,7 @@ Scripts: `dev`, `build`, `lint`, `typecheck`, `test`, `format`. Phase guides liv
 - `pnpm llm:check` lists the available LLM models and tests both configured ones.
 - `pnpm tribunal --ticker IEX` debates one stock and prints the report (cached per snapshot; `--force` to redo). `pnpm tribunal:showcase` runs all 15.
 - `pnpm eval` runs the five golden stocks and writes `evals/results/<date>.md`. Add `--provider groq` or `--provider gemini` to pin the debate to one provider.
-- `pnpm eval:news` runs the news check on known misreadings (`evals/entailment-cases.ts`).
+- `pnpm eval:news` runs the news check on known misreadings, and the rebuttal check on known misdescriptions (`evals/entailment-cases.ts`).
+- `pnpm eval:stability --ticker IEX --runs 3` runs one stock several times and writes `evals/results/stability-<date>.md` with the code's stance and the Judge's per run. Takes `--provider` too.
 - Dev only: `GET /api/pack/IEX` returns the data pack the agents read.
 - Units: percentages are stored as decimals (0.18 = 18%), money in INR, missing data is `null`.

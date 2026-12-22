@@ -137,13 +137,13 @@ describe("number check", () => {
 describe("citation check", () => {
   it("removes unknown IDs and drops items left without evidence", () => {
     const o = opening();
-    o.arguments[0]!.evidence = ["F11", "F99"];
+    o.arguments[0]!.evidence = ["F11", "F7", "F99"];
     o.arguments[1]!.evidence = ["N9", "my own analysis"];
     const { output, result } = verifyOpening(testPack, o);
     expect(output.arguments).toHaveLength(2);
-    expect(output.arguments[0]!.evidence).toEqual(["F11"]);
+    expect(output.arguments[0]!.evidence).toEqual(["F11", "F7"]);
     expect(result.removed_citations).toEqual(["F99", "N9", "my own analysis"]);
-    expect(result).toMatchObject({ valid_citations: 2, dropped_items: 1 });
+    expect(result).toMatchObject({ valid_citations: 3, dropped_items: 1 });
     expect(needsRegeneration(result)).toBe(false);
   });
 
@@ -305,28 +305,48 @@ describe("qualifier check", () => {
 });
 
 describe("what would change the view", () => {
-  const unanchored = (what_would_change_view: string[]) =>
-    verifyVerdict(testPack, verdict({ what_would_change_view })).result
-      .unanchored_conditions;
-
-  it("accepts the pack's current value with its ID", () =>
-    expect(unanchored(["ROE falls below its current 18.0% [F11]"])).toEqual(
-      [],
-    ));
+  const cond = (condition: string, towards: "Favourable" | "Cautious") => ({
+    condition,
+    towards,
+  });
+  const check = (what_would_change_view: ReturnType<typeof cond>[]) =>
+    verifyVerdict(testPack, verdict({ what_would_change_view })).result;
 
   it.each([
-    "Volumes fall for two more quarters",
-    "ROE falls below its current 18.0%", // no ID
-    "ROE falls [F11]", // no value
-    "ROE falls below 18.0% [F7]", // another fact's value
+    "ROE [F11] falls below the P/E's 42.3x [F7] earnings yield",
+    "ROE [F11] keeps falling for two more quarters",
+    "Debt to equity [F15] turns negative",
+  ])("accepts: %s", (t) =>
+    expect(
+      check([
+        cond(t, "Cautious"),
+        cond("ROE [F11] rises above debt [F15]", "Favourable"),
+      ]).weak_conditions,
+    ).toEqual([]),
+  );
+
+  it.each([
+    "ROE falls below its current 18.0% [F11]",
+    "Volumes fall for two more quarters", // no ID
+    "ROE [F11] falls", // no second value, no trend
+    "ROE [F11] keeps falling below its current value",
   ])("sends back: %s", (t) => {
-    const { result } = verifyVerdict(
-      testPack,
-      verdict({ what_would_change_view: [t] }),
-    );
-    expect(result.unanchored_conditions).toEqual([t]);
+    const result = check([
+      cond(t, "Cautious"),
+      cond("ROE [F11] rises above debt [F15]", "Favourable"),
+    ]);
+    expect(result.weak_conditions).toEqual([t]);
     expect(needsRegeneration(result)).toBe(true);
     expect(verificationFeedback(result)).toContain(t);
+  });
+
+  it("needs one condition each way", () => {
+    const result = check([
+      cond("ROE [F11] falls below debt [F15]", "Cautious"),
+      cond("ROE [F11] keeps falling for two more quarters", "Cautious"),
+    ]);
+    expect(result.one_sided_conditions).toBe(true);
+    expect(verificationFeedback(result)).toContain('"towards": "Favourable"');
   });
 
   it("checks numbers in why_it_stands too", () => {
@@ -368,26 +388,6 @@ describe("data limitations", () => {
   });
 });
 
-describe("close-score rule", () => {
-  it.each([
-    ["Favourable", 6, 5, "Neutral"],
-    ["Cautious", 5, 6, "Neutral"],
-    ["Favourable", 6, 6, "Neutral"],
-    ["Favourable", 7, 5, "Favourable"],
-    ["Cautious", 4, 7, "Cautious"],
-    ["Neutral", 7, 4, "Neutral"],
-  ] as const)("%s at %d-%d becomes %s", (stance, bull, bear, expected) => {
-    const { output } = verifyVerdict(
-      testPack,
-      verdict({ stance, scores: { bull, bear } }),
-    );
-    expect(output.stance).toBe(expected);
-    expect(output.stance_before_close_score_rule).toBe(
-      expected === stance ? undefined : stance,
-    );
-  });
-});
-
 describe("rebuttal and verdict", () => {
   it("passes clean output untouched", () => {
     for (const { output, result } of [
@@ -411,8 +411,14 @@ describe("rebuttal and verdict", () => {
       verdict({
         summary: "Sell now",
         what_would_change_view: [
-          "P/E below 30x",
-          "ROE falls below 18.0% [F11]",
+          {
+            condition: "P/E [F7] below 30x and ROE [F11]",
+            towards: "Favourable",
+          },
+          {
+            condition: "ROE [F11] falls below debt [F15]",
+            towards: "Cautious",
+          },
         ],
       }),
     );

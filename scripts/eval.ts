@@ -236,6 +236,46 @@ function targetsTable(results: Result[]): string {
         "-",
         "",
       ],
+      ...(
+        [
+          [
+            "Comparison words with no comparison",
+            (v) => v.uncompared_words?.length ?? 0,
+          ],
+          [
+            "Missing valuation argument or view",
+            (v) => v.missing_valuation?.length ?? 0,
+          ],
+          [
+            "Momentum-only decisive factors",
+            (v) => v.momentum_factors?.length ?? 0,
+          ],
+          [
+            "Weak or one-sided conditions",
+            (v) =>
+              (v.weak_conditions?.length ?? 0) +
+              (v.one_sided_conditions ? 1 : 0),
+          ],
+          [
+            "Rebuttals misdescribed by the Judge",
+            (v) =>
+              (v.rebuttal_checks ?? []).filter(
+                (c) => c.verdict === "not_supported",
+              ).length,
+          ],
+        ] as [string, (v: Verification) => number][]
+      ).map(([label, count]): string[] => [
+        `${label}: caught / left`,
+        `${sum(firstTries.map(count))} / ${sum(all.map(count))}`,
+        "-",
+        "",
+      ]),
+      [
+        "Code stance agrees with the Judge's own",
+        `${reports.filter((r) => r.judge?.judge_stance && r.judge.judge_stance === r.judge.stance).length}/${reports.filter((r) => r.judge?.judge_stance).length}`,
+        "-",
+        "",
+      ],
       row(
         "Different stances",
         [...stances].join(", ") || "none",
@@ -264,6 +304,7 @@ function summaryTable(results: Result[]): string {
       "Stock",
       "Status",
       "Stance",
+      "Judge said",
       "Confidence",
       "Bull",
       "Bear",
@@ -279,6 +320,7 @@ function summaryTable(results: Result[]): string {
             golden.ticker,
             r.status,
             r.judge?.stance ?? "-",
+            r.judge?.judge_stance ?? "-",
             r.judge?.confidence ?? "-",
             r.judge?.scores.bull ?? "-",
             r.judge?.scores.bear ?? "-",
@@ -291,6 +333,7 @@ function summaryTable(results: Result[]): string {
         : [
             golden.ticker,
             `error: ${error}`,
+            "-",
             "-",
             "-",
             "-",
@@ -316,8 +359,15 @@ function sideBySide(results: Result[]): string {
   return markdownTable(
     ["", ...judged.map((j) => j.ticker)],
     [
-      row("Stance", (v) => `**${v.stance}** (${v.confidence})`),
-      row("Scores", (v) => `bull ${v.scores.bull}, bear ${v.scores.bear}`),
+      row(
+        "Stance",
+        (v) =>
+          `**${v.stance}** (${v.confidence}; Judge said ${v.judge_stance ?? v.stance})`,
+      ),
+      row(
+        "Factor weights",
+        (v) => `bull ${v.scores.bull}, bear ${v.scores.bear}`,
+      ),
       row("Summary", (v) => v.summary),
       ...[0, 1, 2].map((i) =>
         row(`Factor ${i + 1}`, (v) => {
@@ -327,7 +377,13 @@ function sideBySide(results: Result[]): string {
             : "-";
         }),
       ),
-      row("Would change the view", (v) => v.what_would_change_view.join("; ")),
+      row("Would change the view", (v) =>
+        v.what_would_change_view
+          .map((c) =>
+            typeof c === "string" ? c : `${c.condition} (towards ${c.towards})`,
+          )
+          .join("; "),
+      ),
       row("Data limitations", (v) => v.data_limitations.join("; ") || "none"),
     ],
   );

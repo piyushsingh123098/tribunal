@@ -68,7 +68,10 @@ function verdictLines(r: TribunalReport): string[] {
   const v = r.judge;
   return [
     heading("VERDICT"),
-    `${v.stance.toUpperCase()}  (confidence ${v.confidence}, bull ${v.scores.bull}/10, bear ${v.scores.bear}/10)`,
+    // Prompts v8+: code sets stance and confidence from the factor weights.
+    v.judge_stance
+      ? `${v.stance.toUpperCase()}  (confidence ${v.confidence}; factor weights bull ${v.scores.bull}, bear ${v.scores.bear}; the Judge said ${v.judge_stance})`
+      : `${v.stance.toUpperCase()}  (confidence ${v.confidence}, bull ${v.scores.bull}/10, bear ${v.scores.bear}/10)`,
     ...(v.stance_before_close_score_rule
       ? [
           `Scores too close: recorded as Neutral, the Judge said ${v.stance_before_close_score_rule}.`,
@@ -80,7 +83,7 @@ function verdictLines(r: TribunalReport): string[] {
     "Decisive factors:",
     ...v.decisive_factors.flatMap((f, i) => [
       wrap(
-        `${f.factor} [${f.evidence.join(", ")}] favours ${f.favours}${flag(f.unverified)}`,
+        `${f.factor} [${f.evidence.join(", ")}] favours ${f.favours}${f.weight ? `, weight ${f.weight}` : ""}${flag(f.unverified)}`,
         `  ${i + 1}. `,
       ),
       // Reports saved before prompts v6 don't have these.
@@ -94,7 +97,12 @@ function verdictLines(r: TribunalReport): string[] {
         : []),
     ]),
     "Would change the view:",
-    ...v.what_would_change_view.map((t) => wrap(t, "  - ")),
+    ...v.what_would_change_view.map((c) =>
+      // Reports before prompts v8 stored plain strings.
+      typeof c === "string"
+        ? wrap(c, "  - ")
+        : wrap(`${c.condition} (towards ${c.towards})`, "  - "),
+    ),
     "Data limitations:",
     ...(v.data_limitations.length
       ? v.data_limitations.map((t) => wrap(t, "  - "))
@@ -113,14 +121,31 @@ export function verificationLines(r: TribunalReport): string[] {
         ...(x.qualifier_mismatches ?? []).map(
           (m) => `"${m.text}" in ${m.where}, should be ${m.expected}`,
         ),
-        ...(x.unanchored_conditions ?? []).map(
-          (t) => `no cited pack value in "${t}"`,
+        ...(x.uncompared_words ?? []).map(
+          (w) => `"${w.word}" without a comparison in ${w.where}`,
         ),
+        ...(x.missing_valuation ?? []).map(
+          (w) =>
+            `no valuation ${w === "summary" ? "view in the summary" : "argument"}`,
+        ),
+        ...(x.momentum_factors ?? []).map(
+          (w) => `${w} cites only price and momentum`,
+        ),
+        ...(x.weak_conditions ?? []).map(
+          (t) => `condition compares nothing: "${t}"`,
+        ),
+        ...(x.one_sided_conditions ? ["conditions point one way only"] : []),
+        ...(x.rebuttal_checks ?? [])
+          .filter((c) => c.verdict !== "supported")
+          .map(
+            (c) =>
+              `rebuttal ${c.verdict.replace("_", " ")} in ${c.where} (${c.reason})`,
+          ),
         ...(x.news_checks ?? [])
           .filter((c) => c.verdict !== "supported")
           .map(
             (c) =>
-              `news ${c.verdict.replace("_", " ")} in ${c.where} [${c.news.join(", ")}] (${c.reason})`,
+              `news ${c.verdict.replace("_", " ")} in ${c.where} [${c.news.join(", ") || "notes"}] (${c.reason})`,
           ),
         ...(x.limitations_filled
           ? ["no data limitations listed: copied from the pack"]

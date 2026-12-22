@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isShareListingChange,
+  isValuationOpinion,
   collapseNearDuplicates,
   irrelevanceReason,
   isNearDuplicate,
@@ -399,6 +400,26 @@ describe("near-duplicates", () => {
     ]);
     expect(kept.map((k) => k.sourcesCount)).toEqual([5, 1]);
   });
+});
+
+describe("valuation-opinion headlines", () => {
+  it.each([
+    "ITC (NSEI:ITC) Stock May Be Trading At A Premium To Cash Flow",
+    "Reliance Industries (NSEI:RELIANCE) Stock Looks Above Fair Value On Cash Flow",
+    "HDFC Bank, ICICI Bank shares trade at a discount to global peers despite rally: Jefferies",
+    "Is Infosys undervalued after the fall?",
+    "Intrinsic value of DMart: a closer look",
+  ])("drops: %s", (h) => {
+    expect(isValuationOpinion(h)).toBe(true);
+    expect(irrelevanceReason(h, { symbol: "ITC", name: "ITC Limited" })).toBe(
+      "analyst_opinion",
+    );
+  });
+
+  it.each([
+    "DMart launches premium private label range",
+    "ITC to sell hotels business at discount of 5% to market price", // no "discount to"
+  ])("keeps: %s", (h) => expect(isValuationOpinion(h)).toBe(false));
 });
 
 describe("isShareListingChange", () => {

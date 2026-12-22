@@ -5,7 +5,11 @@ import { buildDataPack, toPromptText, type DataPack } from "@/lib/data/pack";
 import { getAdminClient, type AdminClient } from "@/lib/db/server";
 import type { Database, Json } from "@/lib/db/types";
 import { PROMPT_VERSION, type AgentRole, type LLMRole } from "./config";
-import { checkNewsClaims, type NewsClaim } from "./entailment";
+import {
+  checkNewsClaims,
+  checkRebuttalDescriptions,
+  type NewsClaim,
+} from "./entailment";
 import { callChecker, callLLM, type CallLLM, type LLMResult } from "./llm";
 import { BEAR_SYSTEM } from "./prompts/bear";
 import { BULL_SYSTEM } from "./prompts/bull";
@@ -20,12 +24,13 @@ import {
 import {
   openingSchema,
   rebuttalSchema,
-  verdictSchema,
+  verdictInput,
   type Opening,
   type Rebuttal,
   type Verdict,
 } from "./schemas";
 import {
+  misdescribedRebuttals,
   needsRegeneration,
   unsupportedNews,
   verificationFeedback,
@@ -125,6 +130,11 @@ type Step<T> = {
   /** Cited items left after cleanup, and how many the format needs. */
   items: (output: T) => number;
   minItems: number;
+  /** A further model check after the news check, e.g. on the Judge's account of rebuttals. */
+  extraCheck?: (
+    v: Verified<T>,
+    onCall: (r: LLMResult<unknown>) => void,
+  ) => Promise<Verified<T>>;
 };
 
 type RunContext = {
@@ -138,8 +148,13 @@ const problems = (v: Verification) =>
   v.unverified_numbers.length +
   v.banned_terms.length +
   v.qualifier_mismatches.length +
-  v.unanchored_conditions.length +
+  v.uncompared_words.length +
+  v.missing_valuation.length +
+  v.momentum_factors.length +
+  v.weak_conditions.length +
+  (v.one_sided_conditions ? 1 : 0) +
   unsupportedNews(v).length +
+  misdescribedRebuttals(v).length +
   v.dropped_items;
 
 /** The items of an output that carry evidence, whichever agent wrote it. */
@@ -201,6 +216,46 @@ async function withNewsCheck<T extends AgentOutput>(
   return { output: flagged, result: { ...result, news_checks: checks } };
 }
 
+/** An answer as the model wrote it, without the fields code adds to a verdict. */
+function asWritten(o: AgentOutput): unknown {
+  if (!("judge_stance" in o)) return o;
+  const { judge_stance, ...rest } = o;
+  // Code sets these; the model never wrote them.
+  delete (rest as Partial<Verdict>).confidence;
+  delete (rest as Partial<Verdict>).scores;
+  return { ...rest, stance: judge_stance };
+}
+
+/** Check that each "failed" or "weakened" factor describes the opposing rebuttal as it was. */
+async function withRebuttalCheck(
+  ctx: RunContext,
+  { output, result }: Verified<Verdict>,
+  rebuttals: Record<Side, Rebuttal>,
+  onCall: (r: LLMResult<unknown>) => void,
+): Promise<Verified<Verdict>> {
+  const claims = output.decisive_factors.flatMap((f, i) => {
+    if (f.rebuttal_effect === "not_answered") return [];
+    const from = opponentOf(f.favours);
+    return [
+      {
+        where: `decisive_factors[${i}]`,
+        text: f.why_it_stands,
+        rebuttal: renderRebuttal(from, rebuttals[from]),
+      },
+    ];
+  });
+  const { checks, call } = await checkRebuttalDescriptions(claims, ctx.checker);
+  if (call) onCall(call);
+  const wrong = new Set(
+    checks.filter((c) => c.verdict === "not_supported").map((c) => c.where),
+  );
+  const flagged = structuredClone(output);
+  flagged.decisive_factors.forEach((f, i) => {
+    if (wrong.has(`decisive_factors[${i}]`)) f.unverified = true;
+  });
+  return { output: flagged, result: { ...result, rebuttal_checks: checks } };
+}
+
 /**
  * Call one agent and verify its answer. Bad numbers, banned words or too few
  * cited items earn one more try with the problems spelled out; after that the
@@ -228,7 +283,9 @@ async function runStep<T extends AgentOutput>(
   const ask = async (user: string): Promise<Verified<T>> => {
     const r = await ctx.llm({ role: agent, system, user, schema });
     record(agent, r);
-    return withNewsCheck(ctx, verify(r.data), (c) => record("checker", c));
+    const onCheck = (c: LLMResult<unknown>) => record("checker", c);
+    const checked = await withNewsCheck(ctx, verify(r.data), onCheck);
+    return step.extraCheck ? step.extraCheck(checked, onCheck) : checked;
   };
   const isBad = (v: Verified<T>) =>
     needsRegeneration(v.result) || items(v.output) < minItems;
@@ -248,7 +305,7 @@ async function runStep<T extends AgentOutput>(
     first = best.result;
     try {
       const second = await ask(
-        `${step.user}\n\nYOUR PREVIOUS ANSWER\n${JSON.stringify(best.output)}\n\nIt failed these checks:\n${verificationFeedback(best.result)}\nReply with the full corrected JSON object. Change only what is needed.`,
+        `${step.user}\n\nYOUR PREVIOUS ANSWER\n${JSON.stringify(asWritten(best.output))}\n\nIt failed these checks:\n${verificationFeedback(best.result)}\nReply with the full corrected JSON object. Change only what is needed.`,
       );
       emit({
         type: "verification",
@@ -336,6 +393,7 @@ async function debate(ctx: RunContext): Promise<ReportStatus> {
   });
   const { bull, bear } = report;
   if (!rebutted || !bull.rebuttal || !bear.rebuttal) return "failed";
+  const rebuttals = { bull: bull.rebuttal, bear: bear.rebuttal };
 
   try {
     report.judge = await runStep<Verdict>(ctx, {
@@ -349,10 +407,11 @@ async function debate(ctx: RunContext): Promise<ReportStatus> {
         renderRebuttal("bull", bull.rebuttal),
         renderRebuttal("bear", bear.rebuttal),
       ].join("\n\n"),
-      schema: verdictSchema,
+      schema: verdictInput,
       verify: (v) => verifyVerdict(pack, v),
       items: (v) => v.decisive_factors.length,
       minItems: 3,
+      extraCheck: (v, onCall) => withRebuttalCheck(ctx, v, rebuttals, onCall),
     });
   } catch (e) {
     fail(ctx, e, "judge", "verdict");
@@ -394,6 +453,8 @@ async function findCached(db: AdminClient, pack: DataPack) {
     .eq("ticker", pack.ticker)
     .eq("as_of", pack.asOf)
     .eq("status", "completed")
+    // A report from older prompts has a different verdict format.
+    .eq("model_info->>prompt_version", PROMPT_VERSION)
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();

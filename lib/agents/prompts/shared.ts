@@ -8,6 +8,8 @@ Rules:
 - Separate news about the SHARE from news about the BUSINESS. A stock joining or leaving an index or the F&O/derivatives list, price moves, moving averages and broker views describe how the share trades. They are never company strategy, operations or execution.
 - Copy numbers exactly as the pack shows them (F7 "42.3x" stays 42.3x). Never calculate, estimate or invent a number: no sums, differences, ratios, sector averages or thresholds of your own. If a comparison needs new arithmetic, say it in words ("well below its 52-week high"). Quarterly growth in the pack is year-on-year, never QoQ; the 1-year return is never YTD.
 - If the data doesn't support a claim, don't make it. If a key metric is under MISSING, say so instead of guessing. Respect the NOTES.
+- Price returns, moving averages, volatility, drawdown and the 52-week range describe how the share traded. They are context, not a business argument: use them only tied to a fundamental fact, e.g. "the price fell while earnings grew 14.9%, so the P/E has de-rated".
+- Words like thin, premium, cheap, expensive, world-class, elite, historically or peer-leading need a comparison between two facts in the pack, e.g. "a P/E of 73.6x against earnings growth of 8.7%", citing both. Without one, write "the pack has no peer or history data" instead.
 - The pack has no peer, sector-average, historical-valuation or cash-flow data. Never say a figure is above, below or typical for peers, the sector or the industry, and never "high for a bank" or "thin for a retailer". Judge valuation against this company's own growth, margins and returns.
 - This is education, not advice. Describe the business; don't tell the reader to own, add or avoid it. Never write: buy, sell, target price, multibagger, guaranteed.
 - Amounts are in ₹ crore. Use Indian context (monsoon, regulators, GST, RBI policy) only where a cited headline or note raises it.
@@ -18,7 +20,7 @@ export const OPENING_SHAPE = `JSON shape:
  "arguments": [{"point": "max 50 words", "evidence": ["F7"], "strength": 4}],
  "weakest_point_of_own_case": "one sentence",
  "confidence": "low" or "medium" or "high"}
-Give 3 to 5 arguments, strongest first. "strength" is a whole number from 1 to 5; use 5 only for hard evidence that is central to the business.`;
+Give 3 to 5 arguments, strongest first. One of them must be about valuation: compare the P/E or P/B with ROE, ROCE or growth from the pack (for a bank, P/B with ROE), citing both IDs. "strength" is a whole number from 1 to 5; use 5 only for hard evidence that is central to the business.`;
 
 const REBUTTAL_SHAPE = `JSON shape:
 {"rebuttals": [{"target_argument": 0, "counter": "max 50 words", "evidence": ["F7"]}],

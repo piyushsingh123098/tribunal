@@ -23,8 +23,14 @@ function fakeDb(rows: Row[] = [], broken = false) {
   const table = () => {
     const filters: [string, unknown][] = [];
     let patch: Row | undefined;
+    // "model_info->>prompt_version" reads a JSON field, as Postgres does.
+    const field = (r: Row, k: string) => {
+      const [col, key] = k.split("->>");
+      const v = r[col!];
+      return key ? (v as Record<string, unknown> | null)?.[key] : v;
+    };
     const match = () =>
-      rows.filter((r) => filters.every(([k, v]) => r[k] === v));
+      rows.filter((r) => filters.every(([k, v]) => field(r, k) === v));
     const error = broken ? { message: "db down" } : null;
     const q = {
       select: () => q,
@@ -69,7 +75,8 @@ function fakeLLM(overrides: Partial<Record<Kind, unknown[]>> = {}) {
     const queue = overrides[kind];
     const fallback =
       kind === "judge"
-        ? verdict()
+        ? // As the model writes it: its own stance; code adds the rest.
+          { ...verdict(), stance: verdict().judge_stance }
         : kind.endsWith("rebuttal")
           ? rebuttal()
           : opening();
@@ -94,7 +101,10 @@ const fakeChecker =
     verdict: "not_supported" | "partly" = "not_supported",
   ): CallLLM =>
   async (call) => {
-    const claims = call.user.match(/^CLAIM \d+: .*$/gm) ?? [];
+    // News claims are "CLAIM n: text"; rebuttal checks are "ITEM n" blocks.
+    const claims =
+      call.user.match(/^CLAIM \d+.*$/gm) ??
+      call.user.split(/^ITEM \d+$/m).slice(1);
     return {
       data: call.schema.parse({
         results: claims.map((c, claim) => ({
@@ -145,13 +155,14 @@ describe("runTribunal", () => {
       as_of: "2026-12-21",
       status: "completed",
       bull: { opening: opening(), rebuttal: rebuttal() },
-      judge: { stance: "Neutral" },
+      judge: { stance: "Favourable", judge_stance: "Neutral" },
       model_info: { models: ["fake/m", "fake/small"] },
     });
-    // 5 debate calls, plus a news check for each side's two rounds (they cite N2).
+    // 5 debate calls, a news check for each side's two rounds (they cite N2),
+    // and the check on how the Judge describes the rebuttals.
     expect(r.usage.filter((u) => u.agent !== "checker")).toHaveLength(5);
-    expect(r.usage.filter((u) => u.agent === "checker")).toHaveLength(4);
-    expect(rows[0]!.usage).toHaveLength(9);
+    expect(r.usage.filter((u) => u.agent === "checker")).toHaveLength(5);
+    expect(rows[0]!.usage).toHaveLength(10);
 
     const types = events.map((e) => e.type);
     expect(types[0]).toBe("pack_ready");
@@ -305,5 +316,26 @@ describe("runTribunal", () => {
       { where: "thesis", news: ["N2"], verdict: "unchecked" },
     ]);
     expect(r.bull.opening!.arguments[2]!.unverified).toBe(true);
+  });
+
+  it("redoes a verdict that misdescribes a rebuttal", async () => {
+    const { db } = fakeDb();
+    const { llm, calls } = fakeLLM();
+    const checker = fakeChecker(/DESCRIPTION: Growth explains/);
+    const r = await run({ db, llm, checker });
+    const judge = calls.filter((c) => c.kind === "judge");
+    expect(judge).toHaveLength(2);
+    expect(judge[1]!.user).toContain(
+      "decisive_factors[1]: why_it_stands misdescribes the rebuttal",
+    );
+    // The redo still sees the Judge's own stance, not the one code set.
+    expect(judge[1]!.user).toContain('"stance":"Neutral"');
+    expect(judge[1]!.user).not.toContain('"judge_stance"');
+    const v = r.verification["judge.verdict"]!;
+    expect(v.rebuttal_checks.map((c) => c.where)).toEqual([
+      "decisive_factors[0]",
+      "decisive_factors[1]",
+    ]);
+    expect(r.judge!.decisive_factors[1]!.unverified).toBe(true);
   });
 });
