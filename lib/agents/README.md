@@ -2,18 +2,19 @@
 
 `runTribunal(ticker)` builds the data pack, runs Bull vs Bear over two rounds, asks the Judge for a verdict, checks every claim against the pack and saves the report.
 
-| File            | Purpose                                                                                            |
-| --------------- | -------------------------------------------------------------------------------------------------- |
-| `tribunal.ts`   | Orchestrator: rounds, regenerate-once policy, cache, storage, events                               |
-| `llm.ts`        | `callLLM()`: Groq, then Gemini; zod validation with one repair retry                               |
-| `providers.ts`  | HTTP calls to Groq and Gemini, mapped to the typed errors in `errors.ts`                           |
-| `limiter.ts`    | In-process requests and tokens per minute                                                          |
-| `config.ts`     | Models, limits, temperatures, prompt version                                                       |
-| `schemas.ts`    | zod schemas for openings, rebuttals and the verdict                                                |
-| `verify.ts`     | Citation, number and banned-word checks (pure functions)                                           |
-| `qualifiers.ts` | Is a right number described rightly? Trailing/forward, YoY/QoQ/YTD, FY/quarter, average/period-end |
-| `entailment.ts` | Small model checks that cited headlines support each claim (one call per agent answer)             |
-| `prompts/`      | One file per role plus shared rules                                                                |
+| File              | Purpose                                                                                             |
+| ----------------- | --------------------------------------------------------------------------------------------------- |
+| `tribunal.ts`     | Orchestrator: rounds, regenerate-once policy, cache, storage, events                                |
+| `llm.ts`          | `callLLM()`: Groq, then Gemini; zod validation with one repair retry                                |
+| `providers.ts`    | HTTP calls to Groq and Gemini, mapped to the typed errors in `errors.ts`                            |
+| `limiter.ts`      | In-process requests and tokens per minute                                                           |
+| `config.ts`       | Models, limits, temperatures, prompt version                                                        |
+| `schemas.ts`      | zod schemas for openings, rebuttals and the verdict                                                 |
+| `verify.ts`       | Citation, number and banned-word checks (pure functions)                                            |
+| `qualifiers.ts`   | Is a right number described rightly? Trailing/forward, YoY/QoQ/YTD, FY/quarter, average/period-end  |
+| `entailment.ts`   | Small model checks that cited headlines support each claim (one call per agent answer)              |
+| `listing-rule.ts` | Code backstop: a claim treating a share-listing headline (F&O, index) as business news always fails |
+| `prompts/`        | One file per role plus shared rules                                                                 |
 
 A failed check gets the agent one retry; what still fails is flagged `unverified`. A news claim the headlines only partly support is flagged without a retry, and so is one the checker couldn't reach a model for.
 

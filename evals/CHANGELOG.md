@@ -17,6 +17,14 @@ Numbers cover the five golden stocks.
 
 ## Phase 2.1 (v5 to v7)
 
+### Listing rule (2026-12-22, no prompt change, `2026-12-22-4.md`)
+
+- **Code backstop for the news check** (`lib/agents/listing-rule.ts`): a claim citing a share-listing headline (F&O, index) fails when a clause names the listing and a clause speaks of business (fees, revenue, diversification, strategy, execution, distraction), unless that clause denies it. It overrides the model either way and still applies when no model is reachable.
+- Replaying stored reports: it fails all 8 earlier IEX misreadings (v1, v2 x2, v3 x2, v5 x2, v7) and passes all 13 fair claims citing the headline.
+- Gemini eval: the rule caught IEX's Bear thesis ("structural exits, regulatory vulnerability in derivatives"), and the model caught another F&O misreading. Both were redone clean, and the IEX check passed. News check 39 claims, 2 not supported, 1 partly.
+- Caveat: `golden.ts` checks IEX with a separate but overlapping pattern, so the IEX pass is weaker evidence now.
+- **Still open:** ICICIBANK's verdict left out the bank notes, in 2 of 3 v7 Gemini runs (Groq's v7 run included them).
+
 ### v7 on Groq (2026-12-22, `2026-12-22-3.md`)
 
 The one-go run on gpt-oss-120b; the news check ran on Gemini.

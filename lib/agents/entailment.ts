@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isShareListingChange } from "@/lib/data/news-filter";
 import type { DataPack } from "@/lib/data/pack";
+import { LISTING_RULE_REASON, treatsListingAsBusiness } from "./listing-rule";
 import type { CallLLM, LLMResult } from "./llm";
 import { ENTAILMENT_SYSTEM } from "./prompts/entailment";
 
@@ -101,34 +102,48 @@ export async function checkNewsClaims(
     verdict,
     reason,
   });
-  try {
-    const call = await llm({
-      role: "checker",
-      system: ENTAILMENT_SYSTEM,
-      user,
-      schema: resultSchema(items.length),
-    });
-    return {
-      checks: call.data.results
-        .toSorted((a, b) => a.claim - b.claim)
-        .map((r) =>
-          // Giving a headline's number to something else is always a misreading.
-          r.wrong_subject
-            ? toCheck(r.claim, "not_supported", r.reason)
-            : // "partly" must name what was made up; otherwise it is only opinion.
-              r.verdict === "partly" && !r.added_fact
-              ? toCheck(r.claim, "supported", r.reason)
-              : toCheck(r.claim, r.verdict, r.reason),
+  /** The code rule wins over the model, whichever way the model answered. */
+  const withRule = (c: NewsCheck, i: number): NewsCheck =>
+    items[i]!.news.some((n) => isShareListingChange(n.headline)) &&
+    treatsListingAsBusiness(items[i]!.text)
+      ? { ...c, verdict: "not_supported", reason: LISTING_RULE_REASON }
+      : c;
+  const checks = await askModel();
+  return { checks: checks.checks.map(withRule), call: checks.call };
+
+  async function askModel(): Promise<{
+    checks: NewsCheck[];
+    call: LLMResult<unknown> | null;
+  }> {
+    try {
+      const call = await llm({
+        role: "checker",
+        system: ENTAILMENT_SYSTEM,
+        user,
+        schema: resultSchema(items.length),
+      });
+      return {
+        checks: call.data.results
+          .toSorted((a, b) => a.claim - b.claim)
+          .map((r) =>
+            // Giving a headline's number to something else is always a misreading.
+            r.wrong_subject
+              ? toCheck(r.claim, "not_supported", r.reason)
+              : // "partly" must name what was made up; otherwise it is only opinion.
+                r.verdict === "partly" && !r.added_fact
+                ? toCheck(r.claim, "supported", r.reason)
+                : toCheck(r.claim, r.verdict, r.reason),
+          ),
+        call,
+      };
+    } catch {
+      // Fail closed: an unchecked claim is not a proven one.
+      return {
+        checks: items.map((_, i) =>
+          toCheck(i, "unchecked", "the news check could not run"),
         ),
-      call,
-    };
-  } catch {
-    // Fail closed: an unchecked claim is not a proven one.
-    return {
-      checks: items.map((_, i) =>
-        toCheck(i, "unchecked", "the news check could not run"),
-      ),
-      call: null,
-    };
+        call: null,
+      };
+    }
   }
 }

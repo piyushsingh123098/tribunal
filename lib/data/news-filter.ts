@@ -141,7 +141,8 @@ const INDEX_LIST_CHANGE =
 /**
  * True when a headline is about which stocks an exchange or index provider
  * lists, e.g. "IEX Exit Derivatives Segment". Agents read that as the company
- * leaving a business, so the news check gets a hint with these.
+ * leaving a business, so the news check gets a hint with these and
+ * `treatsListingAsBusiness` fails claims that do it anyway.
  */
 export const isShareListingChange = (headline: string): boolean =>
   FNO_LIST_CHANGE.test(headline) || INDEX_LIST_CHANGE.test(headline);

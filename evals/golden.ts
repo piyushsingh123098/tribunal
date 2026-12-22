@@ -27,6 +27,8 @@ const DENIED = /\b(?:not|no|external|unrelated|rather than|separate)\b/i;
 /**
  * IEX runs no derivatives business: the headline is about its stock leaving the
  * NSE's F&O list. Saying so is fine. Treating it as a business event is not.
+ * Kept apart from lib/agents/listing-rule.ts, the production rule for the same
+ * mistake, but the two overlap: since that rule exists, a pass here proves less.
  */
 export const misusesFnoHeadline = (text: string): boolean =>
   text
