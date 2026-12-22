@@ -17,13 +17,19 @@ Numbers cover the five golden stocks.
 
 ## Phase 2.1 (v5 to v7)
 
+### Data limitations from the pack (2026-12-22, no prompt change, `2026-12-22-5.md`)
+
+- When the Judge lists no data limitations but the pack has MISSING items or NOTES, code copies them in word for word and records `limitations_filled`. No redo: it would cost a Judge call and could still come back empty. Every non-empty list in earlier runs did include the notes; the failure was always an empty list (ICICIBANK, 2 of 3 v7 Gemini runs).
+- Gemini eval: it happened again for ICICIBANK and the notes were filled in, so the bank check passes. All stock checks pass.
+- The listing rule caught IEX's Bear twice more (thesis and a rebuttal), both clean after the redo.
+
 ### Listing rule (2026-12-22, no prompt change, `2026-12-22-4.md`)
 
 - **Code backstop for the news check** (`lib/agents/listing-rule.ts`): a claim citing a share-listing headline (F&O, index) fails when a clause names the listing and a clause speaks of business (fees, revenue, diversification, strategy, execution, distraction), unless that clause denies it. It overrides the model either way and still applies when no model is reachable.
 - Replaying stored reports: it fails all 8 earlier IEX misreadings (v1, v2 x2, v3 x2, v5 x2, v7) and passes all 13 fair claims citing the headline.
 - Gemini eval: the rule caught IEX's Bear thesis ("structural exits, regulatory vulnerability in derivatives"), and the model caught another F&O misreading. Both were redone clean, and the IEX check passed. News check 39 claims, 2 not supported, 1 partly.
 - Caveat: `golden.ts` checks IEX with a separate but overlapping pattern, so the IEX pass is weaker evidence now.
-- **Still open:** ICICIBANK's verdict left out the bank notes, in 2 of 3 v7 Gemini runs (Groq's v7 run included them).
+- ICICIBANK's verdict left out the bank notes, in 2 of 3 v7 Gemini runs (fixed below).
 
 ### v7 on Groq (2026-12-22, `2026-12-22-3.md`)
 

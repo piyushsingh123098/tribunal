@@ -340,6 +340,34 @@ describe("what would change the view", () => {
   });
 });
 
+describe("data limitations", () => {
+  it("copies the pack's missing items and notes when the Judge lists none", () => {
+    const { output, result } = verifyVerdict(
+      testPack,
+      verdict({ data_limitations: [] }),
+    );
+    expect(output.data_limitations).toEqual([
+      ...testPack.missing.map((m) => `Missing: ${m}`),
+      ...testPack.notes,
+    ]);
+    expect(output.data_limitations.length).toBeGreaterThan(0);
+    expect(result.limitations_filled).toBe(true);
+    expect(needsRegeneration(result)).toBe(false);
+  });
+
+  it("keeps the Judge's own list", () => {
+    const { output, result } = verifyVerdict(testPack, verdict());
+    expect(output.data_limitations).toEqual(["EV/EBITDA is missing"]);
+    expect(result.limitations_filled).toBeUndefined();
+  });
+
+  it("leaves an empty list when the pack has nothing to report", () => {
+    const pack = { ...testPack, missing: [], notes: [] };
+    const { output } = verifyVerdict(pack, verdict({ data_limitations: [] }));
+    expect(output.data_limitations).toEqual([]);
+  });
+});
+
 describe("close-score rule", () => {
   it.each([
     ["Favourable", 6, 5, "Neutral"],

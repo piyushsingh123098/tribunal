@@ -265,6 +265,8 @@ export type Verification = {
   })[];
   /** "What would change the view" entries that don't give a cited pack value. */
   unanchored_conditions: string[];
+  /** The Judge listed no data limitations although the pack has some, so code copied them in. */
+  limitations_filled?: true;
   /** Whether cited headlines support each claim. Filled in by the orchestrator. */
   news_checks: NewsCheck[];
   /** Items deleted because no valid citation was left. */
@@ -457,8 +459,16 @@ export function verifyVerdict(pack: DataPack, v: Verdict): Verified<Verdict> {
   c.text("summary", v.summary);
   c.conditions("what_would_change_view", v.what_would_change_view);
   c.texts("data_limitations", v.data_limitations);
+  // An empty list hides the pack's caveats (ICICIBANK's bank notes, twice).
+  const fromPack = [...pack.missing.map((m) => `Missing: ${m}`), ...pack.notes];
+  const fill = v.data_limitations.length === 0 && fromPack.length > 0;
+  if (fill) c.result.limitations_filled = true;
   return {
-    output: applyCloseScoreRule({ ...v, decisive_factors: factors }),
+    output: applyCloseScoreRule({
+      ...v,
+      decisive_factors: factors,
+      ...(fill ? { data_limitations: fromPack } : {}),
+    }),
     result: c.result,
   };
 }

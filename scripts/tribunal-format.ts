@@ -122,6 +122,9 @@ export function verificationLines(r: TribunalReport): string[] {
             (c) =>
               `news ${c.verdict.replace("_", " ")} in ${c.where} [${c.news.join(", ")}] (${c.reason})`,
           ),
+        ...(x.limitations_filled
+          ? ["no data limitations listed: copied from the pack"]
+          : []),
         ...x.removed_citations.map((c) => `removed citation ${c}`),
         ...(x.dropped_items
           ? [`dropped ${x.dropped_items} uncited item(s)`]
