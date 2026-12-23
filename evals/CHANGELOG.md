@@ -15,6 +15,18 @@ Numbers cover the five golden stocks.
 | IEX F&O headline read as a business event | yes | yes | **yes** |
 | Tokens per report | 16,206 | 13,484 | 15,536 |
 
+## v9.1: conditions that are already true (not released)
+
+- Code: a "what would change the view" condition the pack already meets ("ROCE stays above ROE" at 45.7% against 38.6%) is sent back once with today's figures (`met_conditions`). Agent prompts unchanged; the redo message is new.
+- Replay on 63 saved v8 and v9 conditions: flags the 6 known cases in the v9 Groq run and 2 in v8, no false flags.
+
+### v9.1 on Groq (2026-12-23, `2026-12-23.md`)
+
+- **The fix doesn't work yet.** Already-true conditions left: 5 of 18 (v9: 6 of 18). None were in the first answers. The redo added them all: told to drop invented thresholds ("ROE falls below 12%"), the Judge swapped in comparisons that already hold, and there is no second redo.
+- **Stances aren't stable.** 4 of 5 differ from the v9 run a day earlier (IEX Favourable to Neutral, ITC Neutral to Cautious, ICICIBANK Cautious to Neutral, DMART Neutral to Cautious). No business figure changed, only price-driven ones and 0 to 4 headlines per stock.
+- **Gap in the momentum rule**: INFY has a decisive factor on price moves alone that passes because it also cites a headline about falling IT shares (N1). Weight 1, no effect on the stance.
+- 0 unverified numbers, 0 banned terms, 25/25 fit the schema. Tokens per report: 33,001 (24,447 on Groq gpt-oss-120b).
+
 ## Phase 2.3 (v9): final engine fixes, then freeze
 
 ### 1. Balanced verdicts

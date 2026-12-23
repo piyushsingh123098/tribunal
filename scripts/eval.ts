@@ -260,6 +260,7 @@ function targetsTable(results: Result[]): string {
               (v.weak_conditions?.length ?? 0) +
               (v.one_sided_conditions ? 1 : 0),
           ],
+          ["Conditions already true", (v) => v.met_conditions?.length ?? 0],
           [
             "Rebuttals misdescribed by the Judge",
             (v) =>

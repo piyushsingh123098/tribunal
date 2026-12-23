@@ -103,6 +103,36 @@ export function isWeakCondition(condition: string): boolean {
   );
 }
 
+const ABOVE =
+  /\b(?:above|exceeds?|surpass(?:es)?|overtakes?|outpaces?|(?:higher|greater|faster) than)\b/i;
+const BELOW = /\b(?:below|under|lags?|trails?|(?:lower|less|slower) than)\b/i;
+/** Wording that makes a comparison more than "A is above B": left alone. */
+const NOT_PLAIN = /\b(?:and|or|while|further|not|no longer|never)\b/i;
+
+/**
+ * The pack's figures if a condition is already met today, so it can't change
+ * the view: "ROCE [F12] stays above ROE [F11]" at 45.7% against 38.6%. Reads
+ * only plain comparisons of two facts in the same unit, and "turns negative".
+ */
+export function alreadyHolds(pack: DataPack, condition: string): string | null {
+  if (NOT_PLAIN.test(condition)) return null;
+  const cited = [...condition.matchAll(/\bF\d+\b/g)];
+  const [a, b] = cited.map((m) => pack.facts.find((f) => f.id === m[0]));
+  if (!a) return null;
+  if (cited.length === 1) {
+    const holds =
+      (/\bturns? negative\b/i.test(condition) && a.value < 0) ||
+      (/\bturns? positive\b/i.test(condition) && a.value > 0);
+    return holds ? a.display : null;
+  }
+  if (cited.length !== 2 || !b || a.unit !== b.unit) return null;
+  const between = condition.slice(cited[0]!.index, cited[1]!.index);
+  const above = ABOVE.test(between);
+  if (above === BELOW.test(between)) return null; // neither, or both
+  const holds = above ? a.value > b.value : a.value < b.value;
+  return holds ? `${a.display} against ${b.display}` : null;
+}
+
 export const isOneSided = (v: Pick<Verdict, "what_would_change_view">) =>
   !(["Favourable", "Cautious"] as const).every((t) =>
     v.what_would_change_view.some((c) => c.towards === t),

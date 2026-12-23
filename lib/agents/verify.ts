@@ -14,6 +14,7 @@ import {
   isUnbalanced,
   MARKET_CONTEXT_STRENGTH,
   isWeakCondition,
+  alreadyHolds,
   lacksValuationArgument,
   summaryLacksValuation,
   uncomparedWords,
@@ -283,6 +284,8 @@ export type Verification = {
   momentum_factors: string[];
   /** Conditions that compare nothing: no second pack value and no trend over time. */
   weak_conditions: string[];
+  /** Conditions the pack already meets, with today's figures. */
+  met_conditions: { condition: string; now: string }[];
   /** All conditions point the same way. */
   one_sided_conditions?: true;
   /** Every decisive factor favours the same side. */
@@ -308,6 +311,7 @@ export const needsRegeneration = (v: Verification) =>
   v.missing_valuation.length > 0 ||
   v.momentum_factors.length > 0 ||
   v.weak_conditions.length > 0 ||
+  v.met_conditions.length > 0 ||
   v.one_sided_conditions === true ||
   v.unbalanced_factors === true ||
   unsupportedNews(v).length > 0 ||
@@ -331,6 +335,7 @@ class Checker {
     missing_valuation: [],
     momentum_factors: [],
     weak_conditions: [],
+    met_conditions: [],
     rebuttal_checks: [],
     news_checks: [],
     dropped_items: 0,
@@ -452,6 +457,10 @@ class Checker {
     this.result.weak_conditions.push(
       ...conditions.map((c) => c.condition).filter(isWeakCondition),
     );
+    for (const { condition } of conditions) {
+      const now = alreadyHolds(this.pack, condition);
+      if (now) this.result.met_conditions.push({ condition, now });
+    }
     if (isOneSided({ what_would_change_view: conditions }))
       this.result.one_sided_conditions = true;
   }
@@ -561,6 +570,10 @@ export function verificationFeedback(v: Verification): string {
   if (v.weak_conditions.length)
     lines.push(
       `These what_would_change_view conditions compare nothing: ${v.weak_conditions.map((t) => `"${t}"`).join(", ")}. Compare two pack values with both IDs ("ROCE [F12] falls below ROE [F11]") or give one with a direction over time ("Net NPA [F28] rises for two more quarters").`,
+    );
+  if (v.met_conditions.length)
+    lines.push(
+      `These what_would_change_view conditions are already true today, so they can't change the view: ${v.met_conditions.map((c) => `"${c.condition}" (now ${c.now})`).join(", ")}. Replace each with something that isn't true yet, or give one pack value with a direction over time ("Operating margin [F13] rises for two more quarters"). Check that "towards" still fits.`,
     );
   if (v.unbalanced_factors)
     lines.push(

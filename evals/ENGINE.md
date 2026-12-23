@@ -42,7 +42,7 @@ From the freeze run on Groq (`evals/results/2026-12-22-8.md`), five golden stock
 |                                             |                Per report |
 | ------------------------------------------- | ------------------------: |
 | Total tokens                                | 33,125 (23,279 to 42,086) |
-| Debate on Groq gpt-oss-120b (7 to 9 calls)  |              about 25,800 |
+| Debate on Groq gpt-oss-120b (6 to 9 calls)  |              about 25,800 |
 | Checker on Gemini flash-lite (2 to 9 calls) |                     7,334 |
 | Wall time (8k tokens a minute limit)        |            3 to 5 minutes |
 | Money                                       |            0 (free tiers) |
@@ -56,6 +56,9 @@ Redos drive the spread: IEX and INFY needed 2-3, DMART 4. On Gemini for the deba
 - **Rebuttals aren't checked for momentum**: a side can still answer a business argument with price moves; only openings and decisive factors are covered.
 - **"Partly" news claims** are flagged, not redone.
 - **Invented thresholds** in "what would change the view" ("ROE rises above 20%") sometimes survive the redo and are flagged unverified (1 in the freeze run).
+- **Stances vary between runs.** Two Groq runs a day apart, with the same business figures, gave different stances for 4 of 5 stocks (`2026-12-22-8.md`, `2026-12-23.md`). Treat a single verdict as one opinion.
+- **Price moves can still decide** if the factor also cites a headline about the share price.
+- **Conditions can already be true or point the wrong way.** The check only looks at the form (two pack values, or one with a trend), not whether the comparison already holds. In the freeze run 6 of 18 were already true (IEX 3, ITC 2, DMART 1; "ROCE stays above ROE"), and INFY had one backwards ("ROCE falls below ROE" towards Favourable).
 - **Rebuttal fidelity** is judged by a small model: 2 of 4 flags in the freeze run survived the redo, and one of those looks like a checker misread.
 - **The pack has no peer, history or cash-flow data**, so the agents can't judge valuation against anything but the company's own figures.
 - **Groq's free tier** (200k tokens a day on gpt-oss-120b) covers about 7 reports a day.

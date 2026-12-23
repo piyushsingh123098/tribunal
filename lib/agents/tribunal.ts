@@ -152,6 +152,7 @@ const problems = (v: Verification) =>
   v.missing_valuation.length +
   v.momentum_factors.length +
   v.weak_conditions.length +
+  v.met_conditions.length +
   (v.one_sided_conditions ? 1 : 0) +
   (v.unbalanced_factors ? 1 : 0) +
   unsupportedNews(v).length +

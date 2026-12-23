@@ -343,6 +343,39 @@ describe("what would change the view", () => {
     expect(verificationFeedback(result)).toContain(t);
   });
 
+  // Pack: P/E 42.3x, ROE 18.0%, debt to equity 0.35x, 1-year return -32.1%,
+  // 50-day average 1,142.90, 200-day average 1,150.98.
+  it.each([
+    ["ROE [F11] stays above the 1-year return [F21]", "18.0% against -32.1%"],
+    ["1-year return [F21] falls below ROE [F11]", "-32.1% against 18.0%"],
+    ["P/E [F7] exceeds debt to equity [F15]", "42.3x against 0.35x"],
+    ["1-year return [F21] turns negative", "-32.1%"],
+  ])("sends back what is already true: %s", (t, now) => {
+    const result = check([
+      cond(t, "Cautious"),
+      cond("ROE [F11] keeps rising for two more quarters", "Favourable"),
+    ]);
+    expect(result.met_conditions).toEqual([{ condition: t, now }]);
+    expect(needsRegeneration(result)).toBe(true);
+    expect(verificationFeedback(result)).toContain(`"${t}" (now ${now})`);
+  });
+
+  it.each([
+    "ROE [F11] falls below the 1-year return [F21]", // not true yet
+    "1-year return [F21] turns positive",
+    "1-year return [F21] falls further below ROE [F11]", // a trend
+    "ROE [F11] stays above the 1-year return [F21] and debt rises", // compound
+    "ROE [F11] stays above debt to equity [F15]", // different units
+    "ROE [F11] declines for two consecutive quarters",
+  ])("doesn't call already true: %s", (t) =>
+    expect(
+      check([
+        cond(t, "Cautious"),
+        cond("ROE [F11] keeps rising for two more quarters", "Favourable"),
+      ]).met_conditions,
+    ).toEqual([]),
+  );
+
   it("needs one condition each way", () => {
     const result = check([
       cond("ROE [F11] falls below debt [F15]", "Cautious"),

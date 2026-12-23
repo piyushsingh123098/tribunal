@@ -135,6 +135,9 @@ export function verificationLines(r: TribunalReport): string[] {
         ...(x.weak_conditions ?? []).map(
           (t) => `condition compares nothing: "${t}"`,
         ),
+        ...(x.met_conditions ?? []).map(
+          (c) => `condition already true (${c.now}): "${c.condition}"`,
+        ),
         ...(x.one_sided_conditions ? ["conditions point one way only"] : []),
         ...(x.unbalanced_factors
           ? ["all decisive factors favour one side"]
