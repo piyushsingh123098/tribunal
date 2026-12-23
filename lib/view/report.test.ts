@@ -99,6 +99,18 @@ describe("report view", () => {
     expect(price!.trail[0]).toMatchObject({ label: "1 year ago", at: 0 });
     expect(price!.trail[0]!.value).toBeCloseTo(100);
     expect(price!.trail.at(-1)).toMatchObject({ at: 1, value: 80 });
+    expect(price!.closes).toEqual([]);
+  });
+
+  it("ends the daily closes with the price on the page", () => {
+    const { price } = toPackView(testPack, [
+      { date: "2020-01-01", close: 90 },
+      { date: testPack.asOf, close: 1 }, // the page's own price wins
+    ]);
+    expect(price!.closes).toEqual([
+      { date: "2020-01-01", close: 90 },
+      { date: testPack.asOf, close: price!.now },
+    ]);
   });
 
   it("withholds headlines with a trading call, but keeps their row", () => {

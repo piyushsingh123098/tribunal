@@ -109,7 +109,7 @@ export function StockHero({
                 ))}
               </dl>
             </div>
-            {price && price.trail.length > 1 && <PriceChart price={price} />}
+            {price && <PriceChart price={price} />}
           </div>
         </Seen>
       </div>

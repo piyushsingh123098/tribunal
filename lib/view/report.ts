@@ -53,10 +53,17 @@ export type VerdictView = Omit<Verdict, "judge_votes"> & {
 export type SideView = { opening?: Opening; rebuttal?: Rebuttal };
 
 /** Today's price and what the stored returns say it was before. */
+export type Close = { date: string; close: number };
+
 export type PriceView = {
   now: number;
   change?: EvidenceItem;
-  /** Oldest first, today last. `at` runs from 0 (a year ago) to 1. */
+  /** Up to a year of daily closes, oldest first; empty when none are stored. */
+  closes: Close[];
+  /**
+   * For when there are no closes: today and up to three earlier prices worked
+   * out from the returns. `at` runs from 0 (a year ago) to 1.
+   */
   trail: { label: string; at: number; value: number }[];
   /** The year's high and low, and the 200-day average. */
   levels: { label: string; value: number }[];
@@ -152,7 +159,13 @@ function markConditions(
 const BANK_FACTS = ["F8", "F11", "F28"];
 const KEY_FACTS = ["F7", "F11", "F15"];
 
-function toPriceView(pack: DataPack): PriceView | null {
+/** The closes, ending with the price on the page if that is a day newer. */
+function yearOfCloses(stored: Close[], asOf: string, now: number): Close[] {
+  const closes = stored.filter((c) => c.date < asOf);
+  return closes.length ? [...closes, { date: asOf, close: now }] : [];
+}
+
+function toPriceView(pack: DataPack, stored: Close[]): PriceView | null {
   const value = (id: string) => pack.facts.find((f) => f.id === id)?.value;
   const now = value("F1");
   if (now === undefined) return null;
@@ -168,6 +181,7 @@ function toPriceView(pack: DataPack): PriceView | null {
   };
   return {
     now,
+    closes: yearOfCloses(stored, pack.asOf, now),
     trail: [
       ...before("F21", "1 year ago", 0),
       ...before("F20", "6 months ago", 0.5),
@@ -182,7 +196,7 @@ function toPriceView(pack: DataPack): PriceView | null {
   };
 }
 
-export function toPackView(pack: DataPack): PackView {
+export function toPackView(pack: DataPack, closes: Close[] = []): PackView {
   const facts = pack.facts.map((f): EvidenceItem => ({
     id: f.id,
     kind: "fact",
@@ -219,7 +233,7 @@ export function toPackView(pack: DataPack): PackView {
   const evidence = Object.fromEntries(
     [...facts, ...news, ...notes].map((e) => [e.id, e]),
   );
-  const price = toPriceView(pack);
+  const price = toPriceView(pack, closes);
   return {
     // As people say it; the full legal name adds nothing on screen.
     name: pack.name.replace(/\s+(?:Limited|Ltd\.?)$/i, ""),
@@ -253,11 +267,14 @@ function whoCites(r: StoredReport): Record<string, Voice[]> {
   return cited;
 }
 
-export function toReportView(r: StoredReport): ReportView {
+export function toReportView(
+  r: StoredReport,
+  closes: Close[] = [],
+): ReportView {
   const { judge_votes, ...verdict } = r.judge;
   void judge_votes; // Read by describeVotes; too big to send to the page.
   return {
-    ...toPackView(r.data_pack),
+    ...toPackView(r.data_pack, closes),
     asOf: r.as_of ?? r.data_pack.asOf,
     verdict: {
       ...verdict,

@@ -1,5 +1,5 @@
 import "server-only";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { cacheLife, cacheTag } from "next/cache";
 import { InvalidTickerError, TickerNotFoundError } from "@/lib/data/errors";
 import { buildDataPack } from "@/lib/data/pack";
@@ -9,6 +9,7 @@ import { getPublicEnv } from "@/lib/env.public";
 import {
   toPackView,
   toReportView,
+  type Close,
   type PackView,
   type ReportView,
   type StoredReport,
@@ -23,6 +24,25 @@ export type StockPage =
   | { kind: "offline" };
 
 const TIMEOUT_MS = 8_000;
+const YEAR_MS = 365 * 86_400_000;
+
+/** The year of daily closes up to the data's date. Null if they can't be read. */
+async function readCloses(
+  db: SupabaseClient<Database>,
+  ticker: string,
+  asOf: string,
+): Promise<Close[] | null> {
+  const from = new Date(Date.parse(asOf) - YEAR_MS).toISOString().slice(0, 10);
+  const { data, error } = await db
+    .from("price_history")
+    .select("date, close")
+    .eq("ticker", ticker)
+    .gte("date", from)
+    .lte("date", asOf)
+    .order("date");
+  if (error) console.error(`db read price_history: ${error.message}`);
+  return data;
+}
 
 /**
  * A stock's newest report, or just its data, read with the publishable key.
@@ -65,14 +85,15 @@ export async function loadStock(symbol: string): Promise<StockPage> {
       .limit(1)
       .maybeSingle();
     if (error) throw new Error(`db read reports: ${error.message}`);
-    const page: StockPage = data
-      ? {
-          kind: "report",
-          report: toReportView(data as unknown as StoredReport),
-        }
-      : { kind: "data", pack: toPackView(await buildDataPack(ticker, db)) };
-    cacheLife("hours");
-    return page;
+    const stored = data as unknown as StoredReport | null;
+    const pack = stored?.data_pack ?? (await buildDataPack(ticker, db));
+    const closes = await readCloses(db, ticker, pack.asOf);
+    // Without its chart the page still works, but tries again soon.
+    if (closes) cacheLife("hours");
+    else cacheLife("minutes");
+    return stored
+      ? { kind: "report", report: toReportView(stored, closes ?? []) }
+      : { kind: "data", pack: toPackView(pack, closes ?? []) };
   } catch (e) {
     if (e instanceof TickerNotFoundError) {
       cacheLife("hours");

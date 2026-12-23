@@ -12,7 +12,11 @@ export function Ballots({ votes }: { votes: Votes }) {
     <div>
       <p className="text-small">
         {ballots.length === 1 ? (
-          "One vote: its lead was too clear to need more"
+          Math.abs(ballots[0]!.bull - ballots[0]!.bear) > 1 ? (
+            "One vote: its lead was too clear to need more"
+          ) : (
+            "One vote: the two sides were level, or nearly"
+          )
         ) : (
           <>
             <span className="font-medium tabular-nums">{tally}</span> vote:{" "}

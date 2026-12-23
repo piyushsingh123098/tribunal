@@ -218,7 +218,7 @@ async function Live() {
   const { report } = page;
   return (
     <>
-      <Section label="Chart" title="Hover, tap or tab along the points.">
+      <Section label="Chart" title="Hover, drag or use the arrow keys.">
         <div className="grid gap-4 lg:grid-cols-3">
           <Seen className="lg:col-span-2">
             <div data-ground="dark" className="card-blue">
