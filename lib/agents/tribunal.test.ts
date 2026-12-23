@@ -392,6 +392,16 @@ describe("runTribunal", () => {
     expect(r.status).toBe("completed");
   });
 
+  it("stops after a level first vote, unless every vote is asked for", async () => {
+    const votes = async (options: TribunalOptions) => {
+      const { llm } = fakeLLM({ judge: [ruling("Neutral", 3, 3)] });
+      const r = await run({ db: fakeDb().db, llm, ...options });
+      return r.judge!.judge_votes!.length;
+    };
+    expect(await votes({})).toBe(1);
+    expect(await votes({ allVotes: true })).toBe(3);
+  });
+
   it("still publishes with two votes, but doesn't call the report clean", async () => {
     const { db } = fakeDb();
     const { llm } = fakeLLM({ judge: [new LLMUnavailableError("x", "down")] });

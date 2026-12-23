@@ -375,9 +375,15 @@ describe("the Judge's votes", () => {
     expect(v.borderline).toBeUndefined();
   });
 
-  it("lets a single vote stand only when its lead is clear", () => {
-    expect(needsMoreVotes({ scores: { bull: 1, bear: 5 } })).toBe(true);
-    expect(needsMoreVotes({ scores: { bull: 6, bear: 1 } })).toBe(false);
+  it("lets a single vote stand only when its lead is clear, either way", () => {
+    const more = (bull: number, bear: number) =>
+      needsMoreVotes({ scores: { bull, bear } });
+    expect([more(3, 3), more(3, 2)]).toEqual([false, false]);
+    expect([more(4, 2), more(2, 5), more(1, 5)]).toEqual([true, true, true]);
+    expect(more(6, 1)).toBe(false);
+    const level = publishVotes([vote("Neutral", 3, 2)]).verdict;
+    expect(level.stance).toBe("Neutral");
+    expect(level.borderline).toBeUndefined();
     const clear = publishVotes([vote("Favourable", 6, 1)]).verdict;
     expect(clear.stance).toBe("Favourable");
     expect(clear.borderline).toBeUndefined();

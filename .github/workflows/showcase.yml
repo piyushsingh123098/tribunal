@@ -1,9 +1,11 @@
 name: Showcase reports
 
-# Sundays, 02:37 UTC = 08:07 IST: fresh data first, then one report per stock.
+# Weekdays, 12:37 UTC = 18:07 IST, after the evening ingest. Each day refreshes
+# the 3 oldest showcase reports (4 while some stocks have none), so all 15 are
+# new every week. Needs the GROQ_API_KEY and GEMINI_API_KEY repository secrets.
 on:
   schedule:
-    - cron: "37 2 * * 0"
+    - cron: "37 12 * * 1-5"
   workflow_dispatch:
 
 # Shares the ingest group, so the two never write snapshots at the same time.
@@ -14,7 +16,7 @@ concurrency:
 jobs:
   reports:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 90
     env:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
@@ -28,6 +30,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Skips every stock that already has today's closing data.
       - name: Ingest
         run: pnpm ingest
       - name: Reports

@@ -258,12 +258,17 @@ export function decideVerdict(pack: DataPack, v: Verdict): Verdict {
 /** How many times the Judge may rule on the same debate, and how many must agree. */
 export const JUDGE_VOTES = 3;
 const MAJORITY = 2;
-/** A first vote with a bigger lead than this is clear enough to stand alone. */
-export const REVOTE_LEAD = 4;
+/**
+ * Leads that leave the first vote in doubt. A smaller one is plainly Neutral
+ * and a bigger one plainly not, so either stands alone.
+ */
+export const REVOTE_LEADS = { from: 2, to: 4 };
 
 /** Does this first vote need the other two? */
-export const needsMoreVotes = (first: Pick<Verdict, "scores">) =>
-  Math.abs(first.scores.bull - first.scores.bear) <= REVOTE_LEAD;
+export function needsMoreVotes(first: Pick<Verdict, "scores">): boolean {
+  const lead = Math.abs(first.scores.bull - first.scores.bear);
+  return lead >= REVOTE_LEADS.from && lead <= REVOTE_LEADS.to;
+}
 
 export type CastVote = {
   verdict: Verdict;
@@ -276,7 +281,7 @@ export type CastVote = {
 /**
  * One verdict from the Judge's votes: the majority stance, with the reasoning
  * of the cleanest vote that gave it. A split vote is borderline. Without a
- * majority the verdict is Neutral, unless the only vote had a clear lead.
+ * majority the verdict is Neutral, unless the only vote was clear enough.
  */
 export function publishVotes(votes: CastVote[]): {
   verdict: Verdict;
