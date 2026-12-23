@@ -15,6 +15,15 @@ Numbers cover the five golden stocks.
 | IEX F&O headline read as a business event | yes | yes | **yes** |
 | Tokens per report | 16,206 | 13,484 | 15,536 |
 
+## v9.2, stance rules updated: split votes, adaptive voting (branch `engine-v1.1`)
+
+Nothing the models read changed and stored votes can be recomputed, so the version stays v9.2. No new eval; the stability runs of 2026-12-24 are the first on these rules.
+
+- **Borderline**: a lead of 3 or more decides a vote again, also at exactly 3. All votes agree: that stance. 2 to 1: the majority stance, `borderline`, confidence at most medium. No majority: Neutral, `borderline`.
+- **Adaptive votes**: votes 2 and 3 run only when the first vote's lead is 4 or less.
+- **Recomputable**: each vote keeps its weights, checks and failed-check count, and `pnpm recompute` works the published stance out again without model calls.
+- **Effect on past runs**: the 5 of 18 votes with a lead of exactly 3 count again. None had a lead of 5, so all 18 would still have needed the extra votes.
+
 ## v9.2: open conditions, Judge voting (branch `engine-v1.1`)
 
 Agent prompts unchanged; the redo message changed.

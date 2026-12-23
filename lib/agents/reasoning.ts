@@ -6,6 +6,7 @@ import {
   type Stance,
   type Verdict,
 } from "./schemas";
+import type { StepVerification } from "./tribunal";
 import { extractNumbers } from "./verify";
 
 /**
@@ -254,42 +255,84 @@ export function decideVerdict(pack: DataPack, v: Verdict): Verdict {
   return { ...v, scores, stance, weight_stance, confidence };
 }
 
-/** How many times the Judge rules on the same debate, and how many must agree. */
+/** How many times the Judge may rule on the same debate, and how many must agree. */
 export const JUDGE_VOTES = 3;
 const MAJORITY = 2;
+/** A first vote with a bigger lead than this is clear enough to stand alone. */
+export const REVOTE_LEAD = 4;
+
+/** Does this first vote need the other two? */
+export const needsMoreVotes = (first: Pick<Verdict, "scores">) =>
+  Math.abs(first.scores.bull - first.scores.bear) <= REVOTE_LEAD;
+
+export type CastVote = {
+  verdict: Verdict;
+  /** Failed checks left in the answer: fewest wins the right to be shown. */
+  problems: number;
+  warnings: boolean;
+  checks?: StepVerification;
+};
 
 /**
- * One verdict from the Judge's votes. The majority stance is published, with
- * the reasoning of the cleanest vote that gave it. No majority, or a lead of
- * exactly STANCE_LEAD in that vote, is too close to call: Neutral, borderline.
+ * One verdict from the Judge's votes: the majority stance, with the reasoning
+ * of the cleanest vote that gave it. A split vote is borderline. Without a
+ * majority the verdict is Neutral, unless the only vote had a clear lead.
  */
-export function publishVotes(
-  votes: { verdict: Verdict; problems: number; warnings: boolean }[],
-): { verdict: Verdict; chosen: number } {
-  const majority = STANCES.find(
-    (s) => votes.filter((v) => v.verdict.stance === s).length >= MAJORITY,
-  );
-  const agreeing = votes.filter(
-    (v) => v.verdict.stance === (majority ?? "Neutral"),
-  );
+export function publishVotes(votes: CastVote[]): {
+  verdict: Verdict;
+  chosen: number;
+} {
+  const [only] = votes;
+  const majority =
+    votes.length === 1 && !needsMoreVotes(only!.verdict)
+      ? only!.verdict.stance
+      : STANCES.find(
+          (s) => votes.filter((v) => v.verdict.stance === s).length >= MAJORITY,
+        );
+  const stance = majority ?? "Neutral";
+  const agreeing = votes.filter((v) => v.verdict.stance === stance);
   const best = (agreeing.length ? agreeing : votes).reduce((a, b) =>
     b.problems < a.problems ? b : a,
   );
-  const { scores, confidence } = best.verdict;
-  const borderline =
-    !majority || Math.abs(scores.bull - scores.bear) === STANCE_LEAD;
+  const borderline = !majority || agreeing.length < votes.length;
+  const { confidence } = best.verdict;
   return {
     chosen: votes.indexOf(best),
     verdict: {
       ...best.verdict,
-      stance: borderline ? "Neutral" : majority,
+      stance,
       confidence: borderline && confidence === "high" ? "medium" : confidence,
       ...(borderline ? { borderline } : {}),
       judge_votes: votes.map((v): JudgeVote => ({
         ...v.verdict,
         warnings: v.warnings,
+        problems: v.problems,
+        ...(v.checks ? { checks: v.checks } : {}),
         ...(v === best ? { published: true } : {}),
       })),
     },
   };
+}
+
+/**
+ * Apply today's stance, confidence and voting rules to a stored report's votes,
+ * so a rule change needs no new model calls. Null for reports without votes.
+ */
+export function republish(
+  pack: DataPack,
+  stored: Verdict,
+): { verdict: Verdict; checks?: StepVerification } | null {
+  if (!stored.judge_votes?.length) return null;
+  const votes = stored.judge_votes.map((vote): CastVote => {
+    const { warnings, problems, checks, published, ...verdict } = vote;
+    return {
+      verdict: decideVerdict(pack, verdict),
+      // The first v9.2 report stored only which vote had the fewest.
+      problems: problems ?? (published ? 0 : 1),
+      warnings,
+      checks,
+    };
+  });
+  const { verdict, chosen } = publishVotes(votes);
+  return { verdict, checks: votes[chosen]!.checks };
 }

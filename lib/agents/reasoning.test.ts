@@ -8,7 +8,9 @@ import {
   isMomentumOnly,
   lacksValuationArgument,
   openConditions,
+  needsMoreVotes,
   publishVotes,
+  republish,
   summaryLacksValuation,
   uncomparedWords,
 } from "./reasoning";
@@ -340,8 +342,12 @@ describe("the Judge's votes", () => {
       vote("Favourable", 6, 1, 0, "high"),
     ]);
     expect(chosen).toBe(2);
-    expect(v).toMatchObject({ stance: "Favourable", confidence: "high" });
-    expect(v.borderline).toBeUndefined();
+    // 2 to 1 publishes the majority, marked borderline and never high.
+    expect(v).toMatchObject({
+      stance: "Favourable",
+      confidence: "medium",
+      borderline: true,
+    });
     expect(v.judge_votes!.map((x) => [x.stance, x.published])).toEqual([
       ["Favourable", undefined],
       ["Neutral", undefined],
@@ -359,22 +365,45 @@ describe("the Judge's votes", () => {
     expect(v).toMatchObject({ stance: "Neutral", borderline: true });
   });
 
-  it("is Neutral and borderline when the lead is exactly the threshold", () => {
+  it("lets a lead of exactly the threshold decide when all votes agree", () => {
     const { verdict: v } = publishVotes([
       vote("Cautious", 2, 5, 0, "high"),
       vote("Cautious", 2, 5, 0, "high"),
       vote("Cautious", 2, 5, 0, "high"),
     ]);
-    expect(v).toMatchObject({
-      stance: "Neutral",
-      borderline: true,
-      confidence: "medium",
-    });
-    expect(v.judge_votes!.every((x) => x.stance === "Cautious")).toBe(true);
+    expect(v).toMatchObject({ stance: "Cautious", confidence: "high" });
+    expect(v.borderline).toBeUndefined();
   });
 
-  it("needs two votes that agree, not just one that arrived", () => {
-    const { verdict: v } = publishVotes([vote("Favourable", 6, 1)]);
-    expect(v).toMatchObject({ stance: "Neutral", borderline: true });
+  it("lets a single vote stand only when its lead is clear", () => {
+    expect(needsMoreVotes({ scores: { bull: 1, bear: 5 } })).toBe(true);
+    expect(needsMoreVotes({ scores: { bull: 6, bear: 1 } })).toBe(false);
+    const clear = publishVotes([vote("Favourable", 6, 1)]).verdict;
+    expect(clear.stance).toBe("Favourable");
+    expect(clear.borderline).toBeUndefined();
+    expect(publishVotes([vote("Favourable", 4, 1)]).verdict).toMatchObject({
+      stance: "Neutral",
+      borderline: true,
+    });
+  });
+
+  it("works the stance out again from the stored votes alone", () => {
+    const ruled = (bull: 1 | 2 | 3, bear: 1 | 2 | 3) => {
+      const v = verdict({ judge_stance: "Neutral" });
+      v.decisive_factors[0]!.weight = bull;
+      v.decisive_factors[1]!.weight = bear;
+      return { verdict: decideVerdict(testPack, v), warnings: false };
+    };
+    const { verdict: v } = publishVotes([
+      { ...ruled(3, 3), problems: 1 },
+      { ...ruled(3, 2), problems: 0 },
+      { ...ruled(2, 3), problems: 2 },
+    ]);
+    // What a rule change would leave behind: right votes, outdated results.
+    const stale = JSON.parse(JSON.stringify(v)) as typeof v;
+    stale.stance = "Cautious";
+    stale.judge_votes!.forEach((x) => (x.stance = "Cautious"));
+    expect(republish(testPack, stale)!.verdict).toEqual(v);
+    expect(republish(testPack, verdict())).toBeNull();
   });
 });

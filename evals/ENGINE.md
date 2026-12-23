@@ -32,13 +32,14 @@ Every step is checked. A failed check gets that agent one redo; the better of th
 ## Stance and confidence (code, not the model)
 
 - Weights per side are summed (momentum-only factors excluded). A lead of 3 or more gives Favourable or Cautious; less is Neutral.
-- **Votes**: the stance at least 2 of 3 votes gave is published, with the reasoning of the vote that has the fewest failed checks. No majority, or a lead of exactly 3 in that vote, is published as Neutral with `borderline: true`. All votes are kept in `judge_votes`.
+- **Votes**: the Judge rules once. If the lead is 4 or less, it rules twice more on the same debate. A stance at least 2 of 3 votes gave is published, with the reasoning of the vote that has the fewest failed checks; a 2 to 1 split is marked `borderline: true`. No majority is published as Neutral, also borderline. A first vote with a lead of 5 or more stands alone.
+- All votes are kept in `judge_votes` with their factor weights and checks. `pnpm recompute` applies the current rules to them without any model calls (`--write` saves).
 - The Judge's own stance is kept. If it differs from the weights' stance, the published stance is Neutral.
 - Confidence: low if a key fact (P/E, P/B, ROE, ROCE, margins, growth, debt to equity, NPA, capital adequacy) is missing or the lead is 1 or less; high if the Judge agrees, the lead is 3 or more and the pack has no notes or missing items; medium otherwise. Never high when borderline.
 
 ## Cost per report
 
-For `engine-v1`, from its freeze run on Groq (`evals/results/2026-12-22-8.md`), five golden stocks. Voting adds two more Judge runs, each with its own checks; the Groq cost of v9.2 isn't measured yet. One ITC run on Gemini took 74,309 tokens (v9: 39,207 per report).
+For `engine-v1`, from its freeze run on Groq (`evals/results/2026-12-22-8.md`), five golden stocks. Voting adds up to two more Judge runs, each with its own checks; the Groq cost of v9.2 isn't measured yet. One ITC run on Gemini took 74,309 tokens (v9: 39,207 per report).
 
 |                                             |                Per report |
 | ------------------------------------------- | ------------------------: |
@@ -58,7 +59,7 @@ Redos drive the spread: IEX and INFY needed 2-3, DMART 4. On Gemini for the deba
 - **"Partly" news claims** are flagged, not redone.
 - **Invented thresholds** in "what would change the view" ("ROE rises above 20%") sometimes survive the redo and are flagged unverified (1 in the freeze run).
 - **Stances vary between runs.** Two Groq runs a day apart, with the same business figures, gave different stances for 4 of 5 stocks (`2026-12-22-8.md`, `2026-12-23.md`). Voting evens out the Judge, not the debate: Bull and Bear argue once.
-- **Neutral is the usual result.** A lead of exactly 3 is borderline, so a stance needs a lead of 4 or 5. With 3 factors and one for each side, 5 is the most possible. All 4 non-Neutral v9 and v9.1 verdicts had a lead of exactly 3.
+- **Adaptive voting rarely saves a vote.** With 3 factors and one for each side, a lead of 5 is the most possible, and none of the 18 votes in the v9 to v9.2 runs had more than 3.
 - **Conditions can point the wrong way** ("ROCE falls below ROE" towards Favourable). The redo list gives the right direction, but a first answer isn't checked for it.
 - **Rebuttal fidelity** is judged by a small model: 2 of 4 flags in the freeze run survived the redo, and one of those looks like a checker misread.
 - **The pack has no peer, history or cash-flow data**, so the agents can't judge valuation against anything but the company's own figures.

@@ -21,6 +21,7 @@
     "llm:check": "tsx --conditions=react-server scripts/llm-check.ts",
     "tribunal": "tsx --conditions=react-server scripts/tribunal.ts",
     "tribunal:showcase": "tsx --conditions=react-server scripts/tribunal-showcase.ts",
+    "recompute": "tsx --conditions=react-server scripts/recompute.ts",
     "eval": "tsx --conditions=react-server scripts/eval.ts",
     "eval:stability": "tsx --conditions=react-server scripts/eval-stability.ts",
     "eval:news": "tsx --conditions=react-server scripts/entailment-check.ts"

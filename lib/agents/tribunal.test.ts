@@ -368,6 +368,28 @@ describe("runTribunal", () => {
     expect(r.judge!.stance).toBe("Neutral");
     expect(r.judge!.borderline).toBeUndefined();
     expect(r.judge!.judge_votes!.filter((v) => v.published)).toHaveLength(1);
+    expect(r.judge!.judge_votes![0]!.checks).toMatchObject({ warnings: false });
+  });
+
+  it("asks for no more votes when the first has a clear lead", async () => {
+    const { db } = fakeDb();
+    // Two factors for the Bull and one for the Bear: 6 to 1.
+    const clear = ruling("Favourable", 3, 1);
+    const [bull, bear, third] = clear.decisive_factors;
+    clear.decisive_factors = [
+      bull!,
+      bear!,
+      { ...third!, favours: "bull", weight: 3, evidence: bull!.evidence },
+    ];
+    const { llm, calls } = fakeLLM({ judge: [clear] });
+    const r = await run({ db, llm });
+    expect(calls.filter((c) => c.kind === "judge")).toHaveLength(1);
+    expect(r.judge).toMatchObject({
+      stance: "Favourable",
+      scores: { bull: 6, bear: 1 },
+    });
+    expect(r.judge!.borderline).toBeUndefined();
+    expect(r.status).toBe("completed");
   });
 
   it("still publishes with two votes, but doesn't call the report clean", async () => {

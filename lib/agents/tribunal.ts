@@ -5,7 +5,7 @@ import { buildDataPack, toPromptText, type DataPack } from "@/lib/data/pack";
 import { getAdminClient, type AdminClient } from "@/lib/db/server";
 import type { Database, Json } from "@/lib/db/types";
 import { PROMPT_VERSION, type AgentRole, type LLMRole } from "./config";
-import { JUDGE_VOTES, publishVotes } from "./reasoning";
+import { JUDGE_VOTES, needsMoreVotes, publishVotes } from "./reasoning";
 import {
   checkNewsClaims,
   checkRebuttalDescriptions,
@@ -88,7 +88,7 @@ export type TribunalReport = {
 
 export type TribunalEvent =
   | { type: "pack_ready"; ticker: string; asOf: string }
-  // `vote` is 1 to 3 on the Judge's events: it rules three times.
+  // `vote` is 1 to 3 on the Judge's events: it rules up to three times.
   | { type: "agent_started"; agent: AgentRole; round: Round; vote?: number }
   | {
       type: "agent_done";
@@ -417,36 +417,39 @@ async function debate(ctx: RunContext): Promise<ReportStatus> {
   if (!rebutted || !bull.rebuttal || !bear.rebuttal) return "failed";
   const rebuttals = { bull: bull.rebuttal, bear: bear.rebuttal };
 
-  const ballots = Array.from({ length: JUDGE_VOTES }, (_, i) => i + 1);
-  const rulings = await Promise.allSettled(
-    ballots.map((vote) =>
-      runStep<Verdict>(ctx, {
-        agent: "judge",
-        vote,
-        round: "verdict",
-        system: JUDGE_SYSTEM,
-        user: [
-          packText,
-          renderOpening("bull", opening.bull),
-          renderOpening("bear", opening.bear),
-          renderRebuttal("bull", rebuttals.bull),
-          renderRebuttal("bear", rebuttals.bear),
-        ].join("\n\n"),
-        schema: verdictInput,
-        verify: (v) => verifyVerdict(pack, v),
-        items: (v) => v.decisive_factors.length,
-        minItems: 3,
-        extraCheck: (v, onCall) => withRebuttalCheck(ctx, v, rebuttals, onCall),
-        afterRedo: (v) => dropInvalidConditions(pack, v),
-      }),
-    ),
-  );
+  const rule = (vote: number) =>
+    runStep<Verdict>(ctx, {
+      agent: "judge",
+      vote,
+      round: "verdict",
+      system: JUDGE_SYSTEM,
+      user: [
+        packText,
+        renderOpening("bull", opening.bull),
+        renderOpening("bear", opening.bear),
+        renderRebuttal("bull", rebuttals.bull),
+        renderRebuttal("bear", rebuttals.bear),
+      ].join("\n\n"),
+      schema: verdictInput,
+      verify: (v) => verifyVerdict(pack, v),
+      items: (v) => v.decisive_factors.length,
+      minItems: 3,
+      extraCheck: (v, onCall) => withRebuttalCheck(ctx, v, rebuttals, onCall),
+      afterRedo: (v) => dropInvalidConditions(pack, v),
+    });
+  const rulings = await Promise.allSettled([rule(1)]);
+  const [first] = rulings;
+  // A clear first vote stands alone; a close or failed one gets the rest.
+  if (first!.status === "rejected" || needsMoreVotes(first!.value)) {
+    const more = Array.from({ length: JUDGE_VOTES - 1 }, (_, i) => rule(i + 2));
+    rulings.push(...(await Promise.allSettled(more)));
+  }
   const votes = rulings.flatMap((r, i) => {
     if (r.status === "rejected") {
       fail(ctx, r.reason, "judge", "verdict");
       return [];
     }
-    const key = stepKey({ agent: "judge", round: "verdict", vote: ballots[i] });
+    const key = stepKey({ agent: "judge", round: "verdict", vote: i + 1 });
     const checks = report.verification[key]!;
     delete report.verification[key];
     return [
@@ -464,7 +467,7 @@ async function debate(ctx: RunContext): Promise<ReportStatus> {
   report.verification["judge.verdict"] = votes[chosen]!.checks;
   ctx.emit({ type: "verdict", verdict: report.judge });
 
-  return votes.length < JUDGE_VOTES ||
+  return votes.length < rulings.length ||
     Object.values(report.verification).some((v) => v.warnings)
     ? "completed_with_warnings"
     : "completed";

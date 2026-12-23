@@ -3,10 +3,11 @@
  *
  *   pnpm tribunal:showcase [--force]
  *
- * callLLM's limiter enforces the per-minute limits; the pause lets the token
- * window empty so each report starts on the primary model. Daily limits still
- * apply: Groq's free tier allows 200,000 tokens a day, about 14 reports, so a
- * full run ends on Gemini.
+ * Runs every Sunday after ingest (.github/workflows/showcase.yml). callLLM's
+ * limiter enforces the per-minute limits; the pause lets the token window empty
+ * so each report starts on the primary model. Daily limits still apply: Groq's
+ * free tier allows 200,000 tokens a day, about 4 reports with three votes, so
+ * most of a full run is on Gemini.
  */
 import { existsSync } from "node:fs";
 import { runTribunal } from "@/lib/agents/tribunal";

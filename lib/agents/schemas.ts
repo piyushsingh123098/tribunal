@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { StepVerification } from "./tribunal";
 
 const wordCount = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
 
@@ -127,16 +128,22 @@ type OneVerdict = Omit<RawVerdict, "decisive_factors" | "stance"> &
     stance_before_close_score_rule?: Stance;
   };
 
-/** One of the Judge's independent runs on the same debate (prompts v9.2+). */
+/**
+ * One of the Judge's independent runs on the same debate (prompts v9.2+), with
+ * all that `republish` needs to work out the stance again.
+ */
 export type JudgeVote = OneVerdict & {
   /** A check still failed on this answer. */
   warnings: boolean;
+  /** How many checks still failed, and which. */
+  problems?: number;
+  checks?: StepVerification;
   /** The report shows this vote's reasoning. */
   published?: true;
 };
 
 export type Verdict = OneVerdict & {
-  /** No majority, or a weight lead exactly at the threshold: published as Neutral. */
+  /** The votes were split: 2 to 1, or no majority (then Neutral). */
   borderline?: true;
   judge_votes?: JudgeVote[];
 };
