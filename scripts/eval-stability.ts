@@ -1,6 +1,7 @@
 /**
  * Run the tribunal on one stock several times (always fresh) and compare the
- * stance code sets with the Judge's own call, run by run.
+ * stance code sets with the Judge's own call, run by run. Always holds all the
+ * votes, also where a normal run would stop after the first.
  *
  *   pnpm eval:stability --ticker IEX --runs 3 [--provider groq|gemini]
  */
@@ -73,7 +74,11 @@ async function main() {
   for (let i = 1; i <= runs; i++) {
     console.log(`[${i}/${runs}] ${args.ticker}`);
     try {
-      const r = await runTribunal(args.ticker!, { force: true, llm });
+      const r = await runTribunal(args.ticker!, {
+        force: true,
+        allVotes: true,
+        llm,
+      });
       const v = r.judge;
       console.log(
         `    ${r.status}: ${v ? `${v.stance} (weights: ${v.weight_stance}, Judge: ${v.judge_stance}, bull ${v.scores.bull} / bear ${v.scores.bear}, ${v.confidence}, votes: ${voteCount(v)}${v.borderline ? ", borderline" : ""})` : "no verdict"}, ${totalTokens(r)} tokens`,

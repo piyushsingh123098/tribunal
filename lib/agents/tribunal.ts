@@ -111,6 +111,8 @@ export type TribunalEvent =
 
 export type TribunalOptions = {
   force?: boolean;
+  /** Always hold every vote, to measure how often they agree. */
+  allVotes?: boolean;
   onEvent?: (e: TribunalEvent) => void;
   /** Injected in tests. */
   db?: AdminClient;
@@ -151,6 +153,7 @@ type RunContext = {
   checker: CallLLM;
   emit: (e: TribunalEvent) => void;
   report: TribunalReport;
+  allVotes: boolean;
 };
 
 const problems = (v: Verification) =>
@@ -439,8 +442,12 @@ async function debate(ctx: RunContext): Promise<ReportStatus> {
     });
   const rulings = await Promise.allSettled([rule(1)]);
   const [first] = rulings;
-  // A clear first vote stands alone; a close or failed one gets the rest.
-  if (first!.status === "rejected" || needsMoreVotes(first!.value)) {
+  // A clear first vote stands alone; a doubtful or failed one gets the rest.
+  if (
+    ctx.allVotes ||
+    first!.status === "rejected" ||
+    needsMoreVotes(first!.value)
+  ) {
     const more = Array.from({ length: JUDGE_VOTES - 1 }, (_, i) => rule(i + 2));
     rulings.push(...(await Promise.allSettled(more)));
   }
@@ -583,7 +590,8 @@ export async function runTribunal(
     durationMs: 0,
     errors: [],
   };
-  const ctx: RunContext = { llm, checker, emit, report };
+  const { allVotes = false } = options;
+  const ctx: RunContext = { llm, checker, emit, report, allVotes };
 
   try {
     const cached = force ? null : await findCached(db, pack);

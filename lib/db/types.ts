@@ -171,6 +171,33 @@ export type Database = {
           },
         ]
       }
+      price_history: {
+        Row: {
+          close: number
+          date: string
+          ticker: string
+        }
+        ComputedFields: never
+        Insert: {
+          close: number
+          date: string
+          ticker: string
+        }
+        Update: {
+          close?: number
+          date?: string
+          ticker?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "price_history_ticker_fkey"
+            columns: ["ticker"]
+            isOneToOne: false
+            referencedRelation: "stocks"
+            referencedColumns: ["ticker"]
+          },
+        ]
+      }
       reports: {
         Row: {
           as_of: string | null

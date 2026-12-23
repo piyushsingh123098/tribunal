@@ -7,7 +7,7 @@
  */
 import { existsSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { republish } from "@/lib/agents/reasoning";
+import { needsMoreVotes, republish } from "@/lib/agents/reasoning";
 import type { Verdict } from "@/lib/agents/schemas";
 import type { StepVerification } from "@/lib/agents/tribunal";
 import type { DataPack } from "@/lib/data/pack";
@@ -48,6 +48,10 @@ async function main() {
       voteCount(verdict),
       label(stored),
       changed ? label(verdict) : "same",
+      // What a run that may stop after its first vote would have published.
+      needsMoreVotes(verdict.judge_votes![0]!)
+        ? "needs all votes"
+        : verdict.judge_votes![0]!.stance,
     ]);
     if (!changed || !args.write) continue;
     const verification = r.verification as unknown as Record<
@@ -69,7 +73,12 @@ async function main() {
       .eq("id", r.id);
     if (failed) throw new Error(`db update report: ${failed.message}`);
   }
-  console.log(textTable(["ticker", "run", "votes", "stored", "now"], rows));
+  console.log(
+    textTable(
+      ["ticker", "run", "votes", "stored", "now", "first vote alone"],
+      rows,
+    ),
+  );
   const changes = rows.filter((r) => r[4] !== "same").length;
   console.log(
     `\n${changes} of ${rows.length} change.${changes && !args.write ? " Run with --write to save." : ""}`,

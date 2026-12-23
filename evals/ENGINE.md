@@ -7,7 +7,7 @@ Version v9.2. The frozen release is tag `engine-v1` (v9); its notes are in this 
 1. **Pack** (`lib/data/pack.ts`): facts F1-F35, news N1.., notes NOTE1... Implausible values are excluded and listed under MISSING. Share-listing and analyst or valuation-opinion headlines are left out.
 2. **Openings**: Bull and Bear, 3 to 5 cited arguments each.
 3. **Rebuttals**: each side answers the other's arguments.
-4. **Verdict**: the Judge rules 3 times on the same debate. Each time it picks 3 decisive factors, weighs them and gives its own stance. Code sets each vote's stance and confidence, then publishes the majority.
+4. **Verdict**: the Judge rules once, or 3 times on the same debate when its first vote leaves doubt. Each time it picks 3 decisive factors, weighs them and gives its own stance. Code sets each vote's stance and confidence, then publishes the majority.
 
 Every step is checked. A failed check gets that agent one redo; the better of the two answers is kept, and whatever still fails is flagged `unverified` in the report.
 
@@ -32,8 +32,8 @@ Every step is checked. A failed check gets that agent one redo; the better of th
 ## Stance and confidence (code, not the model)
 
 - Weights per side are summed (momentum-only factors excluded). A lead of 3 or more gives Favourable or Cautious; less is Neutral.
-- **Votes**: the Judge rules once. If the lead is 4 or less, it rules twice more on the same debate. A stance at least 2 of 3 votes gave is published, with the reasoning of the vote that has the fewest failed checks; a 2 to 1 split is marked `borderline: true`. No majority is published as Neutral, also borderline. A first vote with a lead of 5 or more stands alone.
-- All votes are kept in `judge_votes` with their factor weights and checks. `pnpm recompute` applies the current rules to them without any model calls (`--write` saves).
+- **Votes**: the Judge rules once. If the lead is 2, 3 or 4, it rules twice more on the same debate. A stance at least 2 of 3 votes gave is published, with the reasoning of the vote that has the fewest failed checks; a 2 to 1 split is marked `borderline: true`. No majority is published as Neutral, also borderline. A first vote with a lead of 0 or 1 (level sides: Neutral) or of 5 or more stands alone. Stability runs always hold all 3 votes, so agreement can be measured.
+- All votes are kept in `judge_votes` with their factor weights and checks. `pnpm recompute` applies the current rules to them without any model calls (`--write` saves). It counts every stored vote, and also shows what the first vote alone would have given.
 - The Judge's own stance is kept. If it differs from the weights' stance, the published stance is Neutral.
 - Confidence: low if a key fact (P/E, P/B, ROE, ROCE, margins, growth, debt to equity, NPA, capital adequacy) is missing or the lead is 1 or less; high if the Judge agrees, the lead is 3 or more and the pack has no notes or missing items; medium otherwise. Never high when borderline.
 
@@ -59,8 +59,8 @@ Redos drive the spread: IEX and INFY needed 2-3, DMART 4. On Gemini for the deba
 - **"Partly" news claims** are flagged, not redone.
 - **Invented thresholds** in "what would change the view" ("ROE rises above 20%") sometimes survive the redo and are flagged unverified (1 in the freeze run).
 - **Stances vary between runs.** Two Groq runs a day apart, with the same business figures, gave different stances for 4 of 5 stocks (`2026-12-22-8.md`, `2026-12-23.md`). Voting evens out the Judge, not the debate: Bull and Bear argue once.
-- **Adaptive voting rarely saves a vote.** With 3 factors and one for each side, a lead of 5 is the most possible, and none of the 18 votes in the v9 to v9.2 runs had more than 3.
+- **Adaptive voting saves votes on level cases only.** 4 of the 18 votes in the v9 to v9.2 runs had a lead of 0 or 1; none had more than 3. A level first vote is published as Neutral even if two more votes might have leaned the same way.
 - **Conditions can point the wrong way** ("ROCE falls below ROE" towards Favourable). The redo list gives the right direction, but a first answer isn't checked for it.
 - **Rebuttal fidelity** is judged by a small model: 2 of 4 flags in the freeze run survived the redo, and one of those looks like a checker misread.
 - **The pack has no peer, history or cash-flow data**, so the agents can't judge valuation against anything but the company's own figures.
-- **Groq's free tier** (200k tokens a day on gpt-oss-120b) covered about 7 reports a day before voting; fewer now.
+- **Groq's free tier** (200k tokens a day on gpt-oss-120b) covered about 7 reports a day before voting; fewer now. The showcase job makes 3 a day, or 4 while some stocks have none.

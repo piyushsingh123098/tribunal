@@ -17,12 +17,12 @@ Numbers cover the five golden stocks.
 
 ## v9.2, stance rules updated: split votes, adaptive voting (branch `engine-v1.1`)
 
-Nothing the models read changed and stored votes can be recomputed, so the version stays v9.2. No new eval; the stability runs of 2026-12-24 are the first on these rules.
+Nothing the models read changed and stored votes can be recomputed, so the version stays v9.2. No new eval; the stability runs of 2026-12-24 are the first on these rules, with all 3 votes held each time.
 
 - **Borderline**: a lead of 3 or more decides a vote again, also at exactly 3. All votes agree: that stance. 2 to 1: the majority stance, `borderline`, confidence at most medium. No majority: Neutral, `borderline`.
-- **Adaptive votes**: votes 2 and 3 run only when the first vote's lead is 4 or less.
+- **Adaptive votes**: votes 2 and 3 run only when the first vote's lead is 2 to 4. (First written as "4 or less"; changed on 2026-12-24, because a lead of 0 or 1 is plainly Neutral.)
 - **Recomputable**: each vote keeps its weights, checks and failed-check count, and `pnpm recompute` works the published stance out again without model calls.
-- **Effect on past runs**: the 5 of 18 votes with a lead of exactly 3 count again. None had a lead of 5, so all 18 would still have needed the extra votes.
+- **Effect on past runs**: the 5 of 18 votes with a lead of exactly 3 count again. None had a lead of 5 and 4 had a lead of 0 or 1, so about 1 vote in 5 would have stood alone.
 
 ## v9.2: open conditions, Judge voting (branch `engine-v1.1`)
 

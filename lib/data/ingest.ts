@@ -5,6 +5,7 @@ import { applyBounds, type QualityFlag } from "./bounds";
 import { errorMessage, TickerNotFoundError } from "./errors";
 import { computeMetrics, type Bar } from "./metrics";
 import { fetchNews, type NewsItemWithHash, type StoredHeadline } from "./news";
+import { savePrices } from "./prices";
 import { SHOWCASE_TICKERS } from "./showcase";
 import { normalizeTicker, symbolOf } from "./ticker";
 import {
@@ -282,7 +283,7 @@ export async function ingestTicker(
   for (const f of flags) log(`${ticker} flagged ${describeFlag(f)}`);
   const missing = missingFields(metrics, isFinancial);
 
-  // 5. Store: stocks → snapshot → news
+  // 5. Store: stocks → snapshot → closes → news
   const name =
     quote?.data.name ?? fund?.data.name ?? knownName ?? symbolOf(ticker);
   const stockUpsert = await db.from("stocks").upsert(
@@ -334,6 +335,10 @@ export async function ingestTicker(
     return result(ticker, "failed", { missingFields: missing });
   }
 
+  if (history)
+    await savePrices(db, ticker, history).catch((e: unknown) =>
+      errors.push(errorMessage(e)),
+    );
   const newsCount = news ? await saveNews(db, ticker, news, errors) : 0;
 
   const status: IngestStatus = errors.length === 0 ? "ok" : "partial";

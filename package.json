@@ -13,6 +13,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "ingest": "tsx --conditions=react-server scripts/ingest.ts",
+    "prices:backfill": "tsx --conditions=react-server scripts/backfill-prices.ts",
     "db:types": "supabase gen types --lang typescript --remote --schema public > lib/db/types.ts",
     "db:push": "supabase db push --remote",
     "import:banks": "tsx --conditions=react-server scripts/import-banks.ts",
