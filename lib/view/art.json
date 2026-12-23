@@ -1,0 +1,17 @@
+{
+  "bear": {
+    "width": 1282,
+    "height": 2330,
+    "widths": [700, 1282]
+  },
+  "bull": {
+    "width": 1400,
+    "height": 1451,
+    "widths": [700, 1400]
+  },
+  "judge": {
+    "width": 1336,
+    "height": 2473,
+    "widths": [700, 1336]
+  }
+}

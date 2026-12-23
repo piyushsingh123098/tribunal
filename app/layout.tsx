@@ -4,6 +4,7 @@ import {
   Instrument_Serif,
   JetBrains_Mono,
 } from "next/font/google";
+import { Disclaimer } from "@/components/disclaimer";
 import "./globals.css";
 
 const display = Instrument_Serif({
@@ -19,6 +20,8 @@ const sans = Hanken_Grotesk({
 
 const mono = JetBrains_Mono({
   variable: "--font-jetbrains-mono",
+  // The font has no ₹. Next's scaled Arial would draw it a third too big.
+  adjustFontFallback: false,
   subsets: ["latin"],
 });
 
@@ -36,7 +39,10 @@ export default function RootLayout({
       lang="en"
       className={`${display.variable} ${sans.variable} ${mono.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col">{children}</body>
+      <body className="flex min-h-full flex-col">
+        {children}
+        <Disclaimer />
+      </body>
     </html>
   );
 }

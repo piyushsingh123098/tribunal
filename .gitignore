@@ -44,3 +44,11 @@ next-env.d.ts
 # supabase
 supabase/.temp
 supabase/.branches
+
+# art originals: large, and anything in public/ would be served
+/public/art/raw
+
+# playwright
+/test-results
+/playwright-report
+/.shots

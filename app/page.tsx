@@ -1,21 +1,26 @@
-// Phase 0 placeholder: proves fonts and colour tokens work. Real pages come later.
+import Link from "next/link";
+
+// Placeholder until Phase 4, Step 3 builds the real landing page.
 export default function Home() {
   return (
-    <main className="flex flex-1 flex-col items-center justify-center gap-6 bg-ink px-6 py-24">
-      <h1 className="font-display text-7xl text-marble">Tribunal</h1>
-      <p className="font-sans text-lg text-marble/80">
+    <main
+      data-ground="dark"
+      className="flex flex-1 flex-col justify-center px-4 py-24 sky md:px-16"
+    >
+      <h1 className="text-display tight">Tribunal</h1>
+      <p className="mt-4 text-lead">
         Bull argues. Bear objects. Judge weighs the evidence.
       </p>
-      <p className="font-mono text-3xl text-judge tabular-nums">₹1,82,340 Cr</p>
-      <div className="flex gap-3" aria-label="Palette">
-        <span className="size-8 rounded-sm bg-navy" title="navy" />
-        <span className="size-8 rounded-sm bg-marble" title="marble" />
-        <span className="size-8 rounded-sm bg-bull" title="bull" />
-        <span className="size-8 rounded-sm bg-bear" title="bear" />
-        <span className="size-8 rounded-sm bg-judge" title="judge" />
-      </div>
-      <p className="mt-8 text-sm text-marble/60">
-        Educational research tool, not investment advice.
+      <p className="mt-8 flex gap-2">
+        {["IEX", "ICICIBANK", "DMART"].map((s) => (
+          <Link
+            key={s}
+            href={`/stock/${s}`}
+            className="rounded-full bg-white px-5 py-2.5 text-small font-medium text-ink"
+          >
+            {s}
+          </Link>
+        ))}
       </p>
     </main>
   );

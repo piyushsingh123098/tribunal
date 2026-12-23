@@ -1,0 +1,85 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+
+const GAP = 13;
+const REACH = 150;
+
+/**
+ * The hero's halftone field: dots grow towards the sides, breathe slowly, and
+ * swell around the pointer. Still for people who ask for less motion.
+ */
+export function DotField({ className }: { className?: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const pointer = { x: -999, y: -999, pull: 0, wanted: 0 };
+    let width = 0;
+    let height = 0;
+    let frame = 0;
+    let visible = true;
+
+    const draw = (time: number) => {
+      pointer.pull += (pointer.wanted - pointer.pull) * 0.08;
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = "#fff";
+      for (let y = GAP / 2; y < height; y += GAP)
+        for (let x = GAP / 2; x < width; x += GAP) {
+          const side = Math.abs(x / width - 0.5) * 2;
+          const rise = Math.sin((Math.PI * y) / height);
+          const wave = Math.sin(x / 90 + y / 60 + time / 1400) * 0.2 + 0.8;
+          const near = Math.max(
+            0,
+            1 - Math.hypot(x - pointer.x, y - pointer.y) / REACH,
+          );
+          const size = side ** 2 * rise * wave * 1.7 + near * pointer.pull * 3;
+          if (size < 0.35) continue;
+          ctx.globalAlpha = Math.min(0.75, 0.22 + size * 0.2);
+          ctx.beginPath();
+          ctx.arc(x, y, size, 0, 7);
+          ctx.fill();
+        }
+    };
+    const loop = (time: number) => {
+      draw(time);
+      frame = visible ? requestAnimationFrame(loop) : 0;
+    };
+    const fit = () => {
+      const box = canvas.getBoundingClientRect();
+      const ratio = Math.min(devicePixelRatio, 2);
+      width = box.width;
+      height = box.height;
+      canvas.width = width * ratio;
+      canvas.height = height * ratio;
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      draw(0);
+    };
+    const move = (e: PointerEvent) => {
+      const box = canvas.getBoundingClientRect();
+      pointer.x = e.clientX - box.left;
+      pointer.y = e.clientY - box.top;
+      pointer.wanted = pointer.y < box.height ? 1 : 0;
+    };
+
+    const size = new ResizeObserver(fit);
+    size.observe(canvas);
+    if (still) return () => size.disconnect();
+
+    const sight = new IntersectionObserver(([entry]) => {
+      visible = !!entry?.isIntersecting;
+      if (visible && !frame) frame = requestAnimationFrame(loop);
+    });
+    sight.observe(canvas);
+    window.addEventListener("pointermove", move, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      size.disconnect();
+      sight.disconnect();
+      window.removeEventListener("pointermove", move);
+    };
+  }, []);
+  return <canvas ref={ref} aria-hidden className={className} />;
+}
