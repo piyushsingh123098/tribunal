@@ -8,6 +8,7 @@ import type {
 } from "@/lib/agents/tribunal";
 import { FACT_DEFS, noteId, type DataPack } from "@/lib/data/pack";
 import { checkSteps, type CheckStep } from "./checks";
+import { shortName } from "./format";
 
 /**
  * Read-only shapes for the UI, built from a stored report (prompts v8+). The
@@ -235,8 +236,7 @@ export function toPackView(pack: DataPack, closes: Close[] = []): PackView {
   );
   const price = toPriceView(pack, closes);
   return {
-    // As people say it; the full legal name adds nothing on screen.
-    name: pack.name.replace(/\s+(?:Limited|Ltd\.?)$/i, ""),
+    name: shortName(pack.name),
     symbol: pack.ticker.replace(/\.NS$/, ""),
     sector: pack.sector,
     industry: pack.industry,

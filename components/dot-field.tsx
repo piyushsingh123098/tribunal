@@ -7,18 +7,19 @@ const REACH = 150;
 
 /**
  * The hero's halftone field: dots grow towards the sides, breathe slowly, and
- * swell around the pointer. On touch screens they move only around a finger,
- * since breathing would keep a phone's processor busy. Still for people who ask
- * for less motion.
+ * swell around the pointer. Touch screens get the same dots from CSS, and a
+ * canvas only once a finger lands: making one can block a phone for 300 ms, and
+ * breathing would keep it busy. Still for people who ask for less motion.
  */
 export function DotField({ className }: { className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
-    const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx) return;
+    if (!canvas) return;
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const breathes = matchMedia("(hover: hover)").matches;
+    // Both, because some Android phones claim they can hover.
+    const breathes = matchMedia("(hover: hover) and (pointer: fine)").matches;
+    let ctx: CanvasRenderingContext2D | null = null;
     const pointer = { x: -999, y: -999, pull: 0, wanted: 0 };
     let width = 0;
     let height = 0;
@@ -29,6 +30,7 @@ export function DotField({ className }: { className?: string }) {
     let last = 0;
 
     const draw = () => {
+      if (!ctx) return;
       pointer.pull += (pointer.wanted - pointer.pull) * 0.08;
       ctx.clearRect(0, 0, width, height);
       ctx.fillStyle = "#fff";
@@ -41,7 +43,8 @@ export function DotField({ className }: { className?: string }) {
             0,
             1 - Math.hypot(x - pointer.x, y - pointer.y) / REACH,
           );
-          const size = side ** 2 * rise * wave * 1.7 + near * pointer.pull * 3;
+          const rest = breathes ? side ** 2 * rise * wave * 1.7 : 0;
+          const size = rest + near * pointer.pull * 3;
           if (size < 0.35) continue;
           ctx.globalAlpha = Math.min(0.75, 0.22 + size * 0.2);
           ctx.beginPath();
@@ -60,6 +63,8 @@ export function DotField({ className }: { className?: string }) {
       if (visible && !frame) frame = requestAnimationFrame(loop);
     };
     const fit = () => {
+      ctx = canvas.getContext("2d");
+      if (!ctx) return;
       const box = canvas.getBoundingClientRect();
       const ratio = Math.min(devicePixelRatio, 2);
       width = box.width;
@@ -74,14 +79,16 @@ export function DotField({ className }: { className?: string }) {
       pointer.x = e.clientX - box.left;
       pointer.y = e.clientY - box.top;
       pointer.wanted = pointer.y < box.height ? 1 : 0;
-      if (pointer.wanted) wake();
+      if (!pointer.wanted) return;
+      if (!ctx) size.observe(canvas);
+      wake();
     };
     const leave = (e: PointerEvent) => {
       if (e.pointerType !== "mouse") pointer.wanted = 0;
     };
 
     const size = new ResizeObserver(fit);
-    size.observe(canvas);
+    if (breathes) size.observe(canvas);
     if (still) return () => size.disconnect();
 
     const sight = new IntersectionObserver(([entry]) => {
@@ -104,5 +111,10 @@ export function DotField({ className }: { className?: string }) {
       for (const [type, act] of watched) window.removeEventListener(type, act);
     };
   }, []);
-  return <canvas ref={ref} aria-hidden className={className} />;
+  return (
+    <div aria-hidden className={className}>
+      <div className="resting-dots" />
+      <canvas ref={ref} className="absolute inset-0 size-full" />
+    </div>
+  );
 }

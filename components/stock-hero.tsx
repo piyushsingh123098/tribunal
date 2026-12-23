@@ -1,5 +1,5 @@
 import type { Stance } from "@/lib/agents/schemas";
-import type { SculptureName } from "@/lib/view/art";
+import { STATUES, type SculptureName } from "@/lib/view/art";
 import { day, rupees } from "@/lib/view/format";
 import type { PackView } from "@/lib/view/report";
 import { DotField } from "./dot-field";
@@ -8,16 +8,12 @@ import { Odometer } from "./odometer";
 import { PriceChart } from "./price-chart";
 import { LensSculpture } from "./sculpture";
 import { Seen } from "./seen";
+import { SiteHeader } from "./site-header";
 
-const STATUE: Record<Stance, SculptureName> = {
-  Favourable: "bull",
-  Neutral: "judge",
-  Cautious: "bear",
-};
 /** Each photo has its own shape; these make them stand equally tall. */
 const STATUE_WIDTH: Record<SculptureName, string> = {
   bull: "w-64 md:w-136 -right-10 md:right-0 top-14 md:top-24",
-  bear: "w-44 md:w-92 right-2 md:right-20 top-14 md:top-16",
+  bear: "w-36 md:w-92 right-4 md:right-20 top-14 md:top-16",
   judge: "w-36 md:w-80 right-4 md:right-28 top-14 md:top-14",
 };
 
@@ -33,19 +29,19 @@ export function StockHero({
   borderline?: boolean;
 }) {
   const { name, symbol, sector, industry, price, keyFacts } = pack;
-  const statue = STATUE[stance ?? "Neutral"];
+  const statue = STATUES[stance ?? "Neutral"];
   const asOf = day(pack.asOf);
   return (
     <header data-ground="dark" className="relative overflow-hidden pb-10 sky">
       <DotField className="absolute inset-x-0 top-0 h-190 w-full" />
+      <SiteHeader />
       <div className="relative mx-auto max-w-7xl px-4 md:px-8">
-        <p className="pt-6 text-lead tight">Tribunal</p>
         <LensSculpture
           name={statue}
           sizes="(min-width: 768px) 544px, 288px"
           className={`absolute ${STATUE_WIDTH[statue]}`}
         />
-        <div className="relative max-w-2xl pt-72 pb-14 md:pt-44 md:pb-20">
+        <div className="relative max-w-2xl pt-80 pb-14 md:pt-44 md:pb-20">
           <p className="flex flex-wrap gap-2">
             <span className="pill bg-white font-medium text-ink">
               NSE: {symbol}

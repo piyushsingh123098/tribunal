@@ -1,11 +1,11 @@
 import "server-only";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { cacheLife, cacheTag } from "next/cache";
 import { InvalidTickerError, TickerNotFoundError } from "@/lib/data/errors";
 import { buildDataPack } from "@/lib/data/pack";
 import { normalizeTicker } from "@/lib/data/ticker";
 import type { Database } from "@/lib/db/types";
-import { getPublicEnv } from "@/lib/env.public";
+import { publicDb } from "./db";
 import {
   toPackView,
   toReportView,
@@ -23,7 +23,6 @@ export type StockPage =
   /** The database didn't answer. */
   | { kind: "offline" };
 
-const TIMEOUT_MS = 8_000;
 const YEAR_MS = 365 * 86_400_000;
 
 /** The year of daily closes up to the data's date. Null if they can't be read. */
@@ -62,18 +61,7 @@ export async function loadStock(symbol: string): Promise<StockPage> {
   cacheTag(`stock:${ticker}`);
 
   try {
-    const env = getPublicEnv();
-    const db = createClient<Database>(
-      env.NEXT_PUBLIC_SUPABASE_URL,
-      env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-      {
-        auth: { persistSession: false },
-        global: {
-          fetch: (url, init) =>
-            fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) }),
-        },
-      },
-    );
+    const db = publicDb();
     const { data, error } = await db
       .from("reports")
       .select("*")

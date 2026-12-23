@@ -65,6 +65,7 @@ See every token and component at `/design`. Tokens live in `app/globals.css`.
 - `data-ground="light|dark"` sets the text, rule and side colours for what sits on it.
 - Hanken Grotesk for reading, headings and numbers. Instrument Serif only when the court speaks (stances, seal, "v.").
   JetBrains Mono for evidence IDs and run details.
+- `/` and `/method` read `loadDocket()` and `lib/view/eval.json`; a test fails when a newer eval isn't copied into that file.
 - Sculptures come from `pnpm art`; every photo needs a source in `public/art/CREDITS.md`.
 - Motion explains something (scales tip, digits roll, dots follow the pointer) and stops for reduced motion.
 - Headlines with advice wording ("buy", "price target") are shown as withheld, with their ID, source and link.

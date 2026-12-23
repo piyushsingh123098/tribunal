@@ -242,7 +242,8 @@
   position: relative;
   display: inline-block;
   line-height: 1.15em;
-  clip-path: inset(0);
+  /* Clips the strip, and keeps its length out of the page's height. */
+  contain: paint;
   &::before {
     content: "0";
     visibility: hidden;
@@ -280,6 +281,36 @@
   }
   [data-seen="true"] .wipe {
     animation: wipe 1400ms cubic-bezier(0.5, 0, 0.2, 1) backwards;
+  }
+  /* Statues walk in from their own side of the court. */
+  [data-seen="true"] .arrive {
+    animation: arrive 1100ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    animation-delay: calc(var(--i, 0) * 180ms);
+  }
+  /* Ends, since an endless one keeps a phone busy. */
+  [data-seen="true"] .flow {
+    animation: flow 900ms linear 10;
+  }
+  /* DotField's dots where it draws no canvas; same 13px grid. */
+  .resting-dots {
+    display: none;
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle, #fff 1.3px, transparent 1.8px) 0 0 /
+      13px 13px;
+    opacity: 0.45;
+    mask:
+      linear-gradient(to right, #000, transparent 30% 70%, #000),
+      linear-gradient(transparent, #000 40% 60%, transparent);
+    mask-composite: intersect;
+  }
+  @media not all and (hover: hover) and (pointer: fine) {
+    .resting-dots {
+      display: block;
+    }
+  }
+  .palette[open] {
+    animation: swap 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .swap {
     animation: swap 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -319,6 +350,17 @@
   }
   to {
     clip-path: inset(-10% 0 -10% 0);
+  }
+}
+@keyframes flow {
+  to {
+    stroke-dashoffset: -13;
+  }
+}
+@keyframes arrive {
+  from {
+    transform: translate(var(--from, 0), 60px);
+    opacity: 0;
   }
 }
 @keyframes swap {

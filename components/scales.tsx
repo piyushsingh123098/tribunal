@@ -92,7 +92,7 @@ export function Balance({ bull, bear }: { bull: number; bear: number }) {
   );
 }
 
-const stanceFor = (lead: number, threshold: number): Stance =>
+export const stanceFor = (lead: number, threshold: number): Stance =>
   lead >= threshold
     ? "Favourable"
     : lead <= -threshold

@@ -124,6 +124,7 @@ Clicking "Convene the tribunal" runs a new report and streams it.
   - If not, run the report in a background job (e.g. a GitHub Actions `workflow_dispatch` that calls `pnpm tribunal`), have the orchestrator write events to a `report_events` table, and stream them to the page with **Supabase Realtime**.
   - Explain the choice in a short ADR in `docs/adr/001-live-runs.md`.
 - For a non-showcase ticker, run ingest first (with its own event), then the tribunal.
+- **Instant updates:** after a report is saved, the live-run route calls `revalidatePath` for `/stock/[symbol]` and for `/` (the docket and today's case), so nobody waits for the hourly refresh. No engine change.
 
 ### Protecting the free tier
 

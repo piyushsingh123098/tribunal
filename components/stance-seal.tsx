@@ -8,10 +8,13 @@ export function StanceSeal({
   stance,
   borderline = false,
   rim,
+  solid = false,
 }: {
   stance: Stance;
   borderline?: boolean;
   rim: string;
+  /** Ink on a gold disc, for light ground, where gold lines are too pale. */
+  solid?: boolean;
 }) {
   // Repeated until it is long enough to go round without stretching.
   const phrase = `TRIBUNAL · ${rim} · `.toUpperCase();
@@ -27,7 +30,7 @@ export function StanceSeal({
         viewBox="0 0 240 240"
         role="img"
         aria-label={`Verdict: ${stance}${borderline ? ", borderline" : ""}`}
-        className="stamp -rotate-6 text-judge"
+        className={`stamp -rotate-6 ${solid ? "text-ink" : "text-judge"}`}
       >
         <defs>
           <path
@@ -35,6 +38,7 @@ export function StanceSeal({
             d="M120 120 m-89 0 a89 89 0 1 1 178 0 a89 89 0 1 1 -178 0"
           />
         </defs>
+        {solid && <circle cx="120" cy="120" r="118" className="fill-judge" />}
         <g fill="none" stroke="currentColor">
           <circle
             cx="120"

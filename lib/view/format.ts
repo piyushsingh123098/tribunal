@@ -12,3 +12,7 @@ export function day(iso: string): string {
 /** Rupees with Indian commas: "₹1,82,340.50". */
 export const rupees = (n: number) =>
   `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** A company's name as people say it, without "Limited". */
+export const shortName = (name: string) =>
+  name.replace(/\s+(?:Limited|Ltd\.?)$/i, "");

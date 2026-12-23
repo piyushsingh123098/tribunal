@@ -15,6 +15,7 @@ import { Section } from "@/components/section";
 import { SectionNav } from "@/components/section-nav";
 import { Seen } from "@/components/seen";
 import { StanceSeal } from "@/components/stance-seal";
+import { SiteFooter } from "@/components/site-footer";
 import { StockHero } from "@/components/stock-hero";
 import { STANCE_LEAD } from "@/lib/agents/reasoning";
 import { SHOWCASE_SYMBOLS } from "@/lib/data/showcase";
@@ -45,11 +46,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default function StockPage({ params }: Props) {
   return (
-    <main className="pb-24">
-      <Suspense fallback={<div className="h-screen sky" />}>
-        <Stock params={params} />
-      </Suspense>
-    </main>
+    <>
+      <main>
+        <Suspense fallback={<div className="h-screen sky" />}>
+          <Stock params={params} />
+        </Suspense>
+      </main>
+      <SiteFooter />
+    </>
   );
 }
 

@@ -41,10 +41,13 @@ export function Sculpture({
 export function LensSculpture({
   name,
   sizes,
+  lazy = false,
   className,
 }: {
   name: SculptureName;
   sizes: string;
+  /** For statues below the first screen. */
+  lazy?: boolean;
   className?: string;
 }) {
   return (
@@ -52,13 +55,13 @@ export function LensSculpture({
       <Sculpture
         name={name}
         sizes={sizes}
-        eager
+        eager={!lazy}
         className="h-auto w-full lens-dots"
       />
       <Sculpture
         name={name}
         sizes={sizes}
-        eager
+        eager={!lazy}
         className="absolute inset-0 h-auto w-full lens-photo"
       />
     </Lens>
