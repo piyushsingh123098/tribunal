@@ -15,6 +15,20 @@ Numbers cover the five golden stocks.
 | IEX F&O headline read as a business event | yes | yes | **yes** |
 | Tokens per report | 16,206 | 13,484 | 15,536 |
 
+## v9.2: open conditions, Judge voting (branch `engine-v1.1`)
+
+Agent prompts unchanged; the redo message changed.
+
+- **Conditions**: the redo lists comparisons that aren't true for this stock today, computed from the pack, with their direction. A condition that still fails is dropped and recorded (`dropped_conditions`). Net NPA against gross NPA and net against operating margin are rejected: they can't cross in practice.
+- **Momentum**: a decisive factor fails when all its fact citations are price facts, even if it also cites news. Openings are unchanged.
+- **Voting**: 3 Judge runs on one debate, majority published, all kept in `judge_votes`. No majority, or a lead of exactly 3 in the published vote, gives Neutral with `borderline`, and confidence is never high.
+- **Effect on past runs**: all 4 non-Neutral stances among 15 v9 and v9.1 reports had a lead of exactly 3, so each would now be Neutral and borderline.
+
+### v9.2 on Gemini, one ITC run (2026-12-23, `stability-2026-12-23.md`)
+
+- Votes Neutral 3 of 3 (weights 5-3, 3-5, 3-5), not borderline. First published answer had 2 invented thresholds; the redo replaced them from the list. No already-true or dropped conditions; status `completed`.
+- 74,309 tokens: sides 18,131, Judge 31,218, checker 24,960 (v9 on Gemini: 39,207 per report). Not a full eval: one stock, one provider.
+
 ## v9.1: conditions that are already true (not released)
 
 - Code: a "what would change the view" condition the pack already meets ("ROCE stays above ROE" at 45.7% against 38.6%) is sent back once with today's figures (`met_conditions`). Agent prompts unchanged; the redo message is new.

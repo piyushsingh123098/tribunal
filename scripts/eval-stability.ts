@@ -11,7 +11,7 @@ import { callLLM, callOnly, PROVIDER_NAMES } from "@/lib/agents/llm";
 import { runTribunal, type TribunalReport } from "@/lib/agents/tribunal";
 import { errorMessage } from "@/lib/data/errors";
 import { markdownTable } from "./report";
-import { totalTokens } from "./tribunal-format";
+import { totalTokens, voteCount } from "./tribunal-format";
 
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
@@ -36,10 +36,24 @@ const RESULTS_DIR = "evals/results";
 const row = (i: number, r: TribunalReport | null, error?: string) => {
   const v = r?.judge;
   if (!r || !v)
-    return [i, error ?? r?.status ?? "-", "-", "-", "-", "-", "-", "-", "-"];
+    return [
+      i,
+      error ?? r?.status ?? "-",
+      "-",
+      "-",
+      "-",
+      "-",
+      "-",
+      "-",
+      "-",
+      "-",
+      "-",
+    ];
   return [
     i,
     `**${v.stance}**`,
+    voteCount(v),
+    v.borderline ? "yes" : "no",
     v.weight_stance ?? "-",
     v.judge_stance ?? "-",
     `bull ${v.scores.bull}, bear ${v.scores.bear}`,
@@ -62,7 +76,7 @@ async function main() {
       const r = await runTribunal(args.ticker!, { force: true, llm });
       const v = r.judge;
       console.log(
-        `    ${r.status}: ${v ? `${v.stance} (weights: ${v.weight_stance}, Judge: ${v.judge_stance}, bull ${v.scores.bull} / bear ${v.scores.bear}, ${v.confidence})` : "no verdict"}, ${totalTokens(r)} tokens`,
+        `    ${r.status}: ${v ? `${v.stance} (weights: ${v.weight_stance}, Judge: ${v.judge_stance}, bull ${v.scores.bull} / bear ${v.scores.bear}, ${v.confidence}, votes: ${voteCount(v)}${v.borderline ? ", borderline" : ""})` : "no verdict"}, ${totalTokens(r)} tokens`,
       );
       if (v) stances.push(v.stance);
       rows.push(row(i, r));
@@ -74,6 +88,8 @@ async function main() {
     [
       "Run",
       "Stance",
+      "Votes",
+      "Borderline",
       "Weights give",
       "Judge said",
       "Weights",

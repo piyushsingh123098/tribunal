@@ -120,12 +120,26 @@ export type VerdictByCode = {
   weight_stance?: Stance;
 };
 
-export type Verdict = Omit<RawVerdict, "decisive_factors" | "stance"> &
+type OneVerdict = Omit<RawVerdict, "decisive_factors" | "stance"> &
   VerdictByCode & {
     decisive_factors: Flagged<RawVerdict["decisive_factors"][number]>[];
     /** Reports before prompts v8: the Judge's call when a near tie was recorded as Neutral. */
     stance_before_close_score_rule?: Stance;
   };
+
+/** One of the Judge's independent runs on the same debate (prompts v9.2+). */
+export type JudgeVote = OneVerdict & {
+  /** A check still failed on this answer. */
+  warnings: boolean;
+  /** The report shows this vote's reasoning. */
+  published?: true;
+};
+
+export type Verdict = OneVerdict & {
+  /** No majority, or a weight lead exactly at the threshold: published as Neutral. */
+  borderline?: true;
+  judge_votes?: JudgeVote[];
+};
 
 /**
  * Parse a verdict. Code fields start as the Judge's stance and empty totals;

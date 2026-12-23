@@ -7,12 +7,18 @@ export type GoldenCase = {
   check?: (r: TribunalReport) => string | null;
 };
 
-const outputText = (r: TribunalReport) =>
-  JSON.stringify([r.bull, r.bear, r.judge]);
+/** The report's own argument: without the votes whose reasoning isn't shown. */
+const argued = (r: TribunalReport) => [
+  r.bull,
+  r.bear,
+  { ...r.judge, judge_votes: undefined },
+];
+
+const outputText = (r: TribunalReport) => JSON.stringify(argued(r));
 
 /** What a reader would take at face value: without items flagged as unverified. */
 const unflaggedText = (r: TribunalReport) =>
-  JSON.stringify([r.bull, r.bear, r.judge], (_, v: unknown) =>
+  JSON.stringify(argued(r), (_, v: unknown) =>
     v && typeof v === "object" && "unverified" in v && v.unverified
       ? undefined
       : v,

@@ -4,6 +4,7 @@ import type { AdminClient } from "@/lib/db/server";
 import { opening, rebuttal, testPack, verdict } from "./__fixtures__";
 import { LLMUnavailableError } from "./errors";
 import type { CallLLM, LLMCall } from "./llm";
+import type { Stance } from "./schemas";
 import {
   runTribunal,
   type TribunalEvent,
@@ -145,6 +146,8 @@ describe("runTribunal", () => {
       "bull.rebuttal",
       "bear.rebuttal",
       "judge",
+      "judge",
+      "judge",
     ]);
     expect(calls[2]!.user).toContain("BEAR OPENING");
     expect(calls[2]!.user).not.toContain("BULL OPENING");
@@ -162,18 +165,21 @@ describe("runTribunal", () => {
       },
       model_info: { models: ["fake/m", "fake/small"] },
     });
-    // 5 debate calls, a news check for each side's two rounds (they cite N2),
-    // and the check on how the Judge describes the rebuttals.
-    expect(r.usage.filter((u) => u.agent !== "checker")).toHaveLength(5);
-    expect(r.usage.filter((u) => u.agent === "checker")).toHaveLength(5);
-    expect(rows[0]!.usage).toHaveLength(10);
+    // 4 debate calls and 3 votes, a news check for each side's two rounds (they
+    // cite N2), and a check on how each vote describes the rebuttals.
+    expect(r.usage.filter((u) => u.agent !== "checker")).toHaveLength(7);
+    expect(r.usage.filter((u) => u.agent === "checker")).toHaveLength(7);
+    expect(rows[0]!.usage).toHaveLength(14);
+    expect(r.judge!.judge_votes).toHaveLength(3);
+    expect(Object.keys(r.verification)).toContain("judge.verdict");
+    expect(Object.keys(r.verification).join()).not.toContain("vote");
 
     const types = events.map((e) => e.type);
     expect(types[0]).toBe("pack_ready");
     expect(types.slice(-2)).toEqual(["verdict", "saved"]);
-    expect(types.filter((t) => t === "agent_started")).toHaveLength(5);
-    expect(types.filter((t) => t === "agent_done")).toHaveLength(5);
-    expect(types.filter((t) => t === "verification")).toHaveLength(5);
+    expect(types.filter((t) => t === "agent_started")).toHaveLength(7);
+    expect(types.filter((t) => t === "agent_done")).toHaveLength(7);
+    expect(types.filter((t) => t === "verification")).toHaveLength(7);
   });
 
   it("returns the cached report unless forced or the snapshot changed", async () => {
@@ -182,17 +188,17 @@ describe("runTribunal", () => {
     await run({ db, llm });
     const again = await run({ db, llm });
     expect(again).toMatchObject({ cached: true, id: "r1" });
-    expect(again.judge).toEqual(verdict());
-    expect(calls).toHaveLength(5);
+    expect(again.judge).toMatchObject(verdict());
+    expect(calls).toHaveLength(7);
 
     await run({ db, llm, force: true });
-    expect(calls).toHaveLength(10);
+    expect(calls).toHaveLength(14);
     vi.mocked(buildDataPack).mockResolvedValue({
       ...testPack,
       asOf: "2026-12-22",
     });
     await run({ db, llm });
-    expect(calls).toHaveLength(15);
+    expect(calls).toHaveLength(21);
     expect(rows).toHaveLength(3);
   });
 
@@ -246,13 +252,13 @@ describe("runTribunal", () => {
   it.each([
     ["bear.opening", 2, ["bull"]],
     ["bull.rebuttal", 4, ["bull", "bear"]],
-    ["judge", 5, ["bull", "bear"]],
+    ["judge", 7, ["bull", "bear"]],
   ] as const)(
     "saves a failed report with what exists when %s fails",
     async (kind, expectedCalls, sides) => {
       const { db, rows } = fakeDb();
       const { llm, calls } = fakeLLM({
-        [kind]: [new LLMUnavailableError("x", "down")],
+        [kind]: Array(3).fill(new LLMUnavailableError("x", "down")),
       });
       const r = await run({ db, llm });
       expect(r).toMatchObject({ status: "failed", judge: null, id: "r1" });
@@ -301,7 +307,7 @@ describe("runTribunal", () => {
     const { llm, calls } = fakeLLM();
     const checker = fakeChecker(/Volumes rose/, "partly");
     const r = await run({ db, llm, checker });
-    expect(calls).toHaveLength(5);
+    expect(calls).toHaveLength(7);
     expect(r.bull.opening!.arguments[2]!.unverified).toBe(true);
     expect(r.status).toBe("completed_with_warnings");
   });
@@ -314,7 +320,7 @@ describe("runTribunal", () => {
       llm,
       checker: () => Promise.reject(new LLMUnavailableError("x", "down")),
     });
-    expect(calls).toHaveLength(5);
+    expect(calls).toHaveLength(7);
     expect(r.verification["bull.opening"]!.news_checks).toMatchObject([
       { where: "arguments[2]", news: ["N2"], verdict: "unchecked" },
       { where: "thesis", news: ["N2"], verdict: "unchecked" },
@@ -328,18 +334,72 @@ describe("runTribunal", () => {
     const checker = fakeChecker(/DESCRIPTION: Growth explains/);
     const r = await run({ db, llm, checker });
     const judge = calls.filter((c) => c.kind === "judge");
-    expect(judge).toHaveLength(2);
-    expect(judge[1]!.user).toContain(
+    expect(judge).toHaveLength(6); // each of the 3 votes is redone
+    const redo = judge.at(-1)!.user;
+    expect(redo).toContain(
       "decisive_factors[1]: why_it_stands misdescribes the rebuttal",
     );
     // The redo still sees the Judge's own stance, not the one code set.
-    expect(judge[1]!.user).toContain('"stance":"Neutral"');
-    expect(judge[1]!.user).not.toContain('"judge_stance"');
+    expect(redo).toContain('"stance":"Neutral"');
+    expect(redo).not.toContain('"judge_stance"');
     const v = r.verification["judge.verdict"]!;
     expect(v.rebuttal_checks.map((c) => c.where)).toEqual([
       "decisive_factors[0]",
       "decisive_factors[1]",
     ]);
     expect(r.judge!.decisive_factors[1]!.unverified).toBe(true);
+  });
+
+  /** As the model writes it: its own stance and the factor weights. */
+  const ruling = (stance: Stance, bull: 1 | 2 | 3, bear: 1 | 2 | 3) => {
+    const v = verdict();
+    v.decisive_factors[0]!.weight = bull;
+    v.decisive_factors[1]!.weight = bear;
+    return { ...v, stance };
+  };
+
+  it("publishes the majority of three votes on one debate", async () => {
+    const { db } = fakeDb();
+    const { llm, calls } = fakeLLM({
+      judge: [ruling("Neutral", 3, 2), ruling("Neutral", 3, 3)],
+    });
+    const r = await run({ db, llm });
+    expect(calls.filter((c) => c.kind !== "judge")).toHaveLength(4);
+    expect(r.judge!.stance).toBe("Neutral");
+    expect(r.judge!.borderline).toBeUndefined();
+    expect(r.judge!.judge_votes!.filter((v) => v.published)).toHaveLength(1);
+  });
+
+  it("still publishes with two votes, but doesn't call the report clean", async () => {
+    const { db } = fakeDb();
+    const { llm } = fakeLLM({ judge: [new LLMUnavailableError("x", "down")] });
+    const r = await run({ db, llm });
+    expect(r.judge!.judge_votes).toHaveLength(2);
+    expect(r.judge!.borderline).toBeUndefined();
+    expect(r.status).toBe("completed_with_warnings");
+  });
+
+  it("offers a list on the redo and drops a condition that still fails", async () => {
+    const { db } = fakeDb();
+    const bad = {
+      ...verdict(),
+      what_would_change_view: [
+        ...verdict().what_would_change_view,
+        { condition: "ROE [F11] falls below 12%", towards: "Cautious" },
+      ],
+    };
+    const { llm, calls } = fakeLLM({ judge: Array(6).fill(bad) });
+    const r = await run({ db, llm });
+    const redo = calls.filter((c) => c.kind === "judge").at(-1)!.user;
+    expect(redo).toContain('"ROE [F11] rises for two more quarters"');
+    expect(r.judge!.what_would_change_view).toEqual(
+      verdict().what_would_change_view,
+    );
+    expect(r.verification["judge.verdict"]).toMatchObject({
+      dropped_conditions: ["ROE [F11] falls below 12%"],
+      unverified_numbers: [],
+      weak_conditions: [],
+      warnings: true,
+    });
   });
 });

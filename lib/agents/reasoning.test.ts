@@ -2,12 +2,17 @@ import { describe, expect, it } from "vitest";
 import type { DataPack, Fact } from "@/lib/data/pack";
 import { opening, testPack, verdict } from "./__fixtures__";
 import {
+  alreadyHolds,
+  decidesOnMomentum,
   decideVerdict,
   isMomentumOnly,
   lacksValuationArgument,
+  openConditions,
+  publishVotes,
   summaryLacksValuation,
   uncomparedWords,
 } from "./reasoning";
+import type { Stance } from "./schemas";
 import {
   needsRegeneration,
   verificationFeedback,
@@ -34,6 +39,13 @@ describe("momentum", () => {
     expect(isMomentumOnly(["F21", "F26"])).toBe(true);
     expect(isMomentumOnly(["F1", "F5"])).toBe(true);
     expect(isMomentumOnly(["F21", "F18"])).toBe(false);
+  });
+
+  it("isn't rescued by a headline about the share price", () => {
+    expect(decidesOnMomentum(["F21", "F24", "F25", "N1"])).toBe(true);
+    expect(decidesOnMomentum(["F21", "NOTE1"])).toBe(true);
+    expect(decidesOnMomentum(["F21", "F18", "N1"])).toBe(false);
+    expect(decidesOnMomentum(["N1"])).toBe(false); // business news alone is fine
   });
 
   it("sends such a factor back and gives it no weight", () => {
@@ -240,5 +252,129 @@ describe("note IDs", () => {
     expect(output.arguments[1]!.evidence).toEqual(["NOTE1"]);
     expect(result.removed_citations).toEqual(["NOTE9"]);
     expect(result.dropped_items).toBe(0);
+  });
+});
+
+describe("conditions to pick from", () => {
+  const fact = (id: string, value: number): Fact => ({
+    ...testPack.facts.find((f) => f.id === "F11")!,
+    id,
+    value,
+    display: `${(value * 100).toFixed(1)}%`,
+  });
+  const pack = (facts: Fact[]): DataPack => ({ ...testPack, facts });
+  // IEX on 2026-12-23.
+  const iex = pack([
+    fact("F11", 0.386),
+    fact("F12", 0.457),
+    fact("F13", 0.84),
+    fact("F17", 0.107),
+    fact("F18", 0.122),
+    fact("F34", 0.146),
+    fact("F35", 0.149),
+  ]);
+
+  it("lists only what isn't true yet, with an option each way", () => {
+    const list = openConditions(iex);
+    const texts = list.map((c) => c.condition);
+    expect(texts).toContain("ROCE [F12] falls below ROE [F11]");
+    expect(texts).not.toContain("ROCE [F12] rises above ROE [F11]");
+    expect(texts).not.toContain("Earnings growth [F35] turns positive");
+    for (const c of list) expect(alreadyHolds(iex, c.condition)).toBeNull();
+    expect(new Set(list.map((c) => c.towards)).size).toBe(2);
+  });
+
+  it("offers only conditions the checks accept", () => {
+    const what_would_change_view = openConditions(iex);
+    const { result } = verifyVerdict(iex, verdict({ what_would_change_view }));
+    expect(result.weak_conditions).toEqual([]);
+    expect(result.met_conditions).toEqual([]);
+    expect(
+      [
+        ...result.unverified_numbers,
+        ...result.qualifier_mismatches,
+        ...result.uncompared_words,
+      ].filter((x) => x.where.startsWith("what_would_change_view")),
+    ).toEqual([]);
+  });
+
+  it("skips facts the pack doesn't have", () => {
+    expect(
+      openConditions(pack([fact("F34", 0.1)])).map((c) => c.condition),
+    ).toEqual(["Revenue growth [F34] turns negative"]);
+  });
+
+  it("rejects comparisons that can't cross", () => {
+    const { result } = verifyVerdict(
+      testPack,
+      verdict({
+        what_would_change_view: [
+          {
+            condition: "Net NPA [F28] rises above gross NPA [F27]",
+            towards: "Cautious",
+          },
+        ],
+      }),
+    );
+    expect(result.weak_conditions).toHaveLength(1);
+  });
+});
+
+describe("the Judge's votes", () => {
+  const vote = (
+    stance: Stance,
+    bull: number,
+    bear: number,
+    problems = 0,
+    confidence: "low" | "medium" | "high" = "medium",
+  ) => ({
+    verdict: verdict({ stance, scores: { bull, bear }, confidence }),
+    problems,
+    warnings: problems > 0,
+  });
+
+  it("publishes the majority, with the cleanest agreeing vote's reasoning", () => {
+    const { verdict: v, chosen } = publishVotes([
+      vote("Favourable", 5, 1, 2),
+      vote("Neutral", 3, 3),
+      vote("Favourable", 6, 1, 0, "high"),
+    ]);
+    expect(chosen).toBe(2);
+    expect(v).toMatchObject({ stance: "Favourable", confidence: "high" });
+    expect(v.borderline).toBeUndefined();
+    expect(v.judge_votes!.map((x) => [x.stance, x.published])).toEqual([
+      ["Favourable", undefined],
+      ["Neutral", undefined],
+      ["Favourable", true],
+    ]);
+  });
+
+  it("is Neutral and borderline without a majority", () => {
+    const { verdict: v, chosen } = publishVotes([
+      vote("Favourable", 5, 1),
+      vote("Cautious", 1, 5),
+      vote("Neutral", 3, 2, 4),
+    ]);
+    expect(chosen).toBe(2); // the vote that argues for Neutral
+    expect(v).toMatchObject({ stance: "Neutral", borderline: true });
+  });
+
+  it("is Neutral and borderline when the lead is exactly the threshold", () => {
+    const { verdict: v } = publishVotes([
+      vote("Cautious", 2, 5, 0, "high"),
+      vote("Cautious", 2, 5, 0, "high"),
+      vote("Cautious", 2, 5, 0, "high"),
+    ]);
+    expect(v).toMatchObject({
+      stance: "Neutral",
+      borderline: true,
+      confidence: "medium",
+    });
+    expect(v.judge_votes!.every((x) => x.stance === "Cautious")).toBe(true);
+  });
+
+  it("needs two votes that agree, not just one that arrived", () => {
+    const { verdict: v } = publishVotes([vote("Favourable", 6, 1)]);
+    expect(v).toMatchObject({ stance: "Neutral", borderline: true });
   });
 });

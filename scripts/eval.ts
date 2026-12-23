@@ -17,6 +17,7 @@ import { markdownTable } from "./report";
 import {
   formatReport,
   totalTokens,
+  voteCount,
   verificationLines,
 } from "./tribunal-format";
 
@@ -262,6 +263,10 @@ function targetsTable(results: Result[]): string {
           ],
           ["Conditions already true", (v) => v.met_conditions?.length ?? 0],
           [
+            "Conditions dropped after the redo",
+            (v) => v.dropped_conditions?.length ?? 0,
+          ],
+          [
             "Rebuttals misdescribed by the Judge",
             (v) =>
               (v.rebuttal_checks ?? []).filter(
@@ -311,6 +316,8 @@ function summaryTable(results: Result[]): string {
       "Stance",
       "Weights give",
       "Judge said",
+      "Votes",
+      "Borderline",
       "Confidence",
       "Bull",
       "Bear",
@@ -328,6 +335,8 @@ function summaryTable(results: Result[]): string {
             r.judge?.stance ?? "-",
             r.judge?.weight_stance ?? "-",
             r.judge?.judge_stance ?? "-",
+            r.judge ? voteCount(r.judge) : "-",
+            r.judge?.borderline ? "yes" : "no",
             r.judge?.confidence ?? "-",
             r.judge?.scores.bull ?? "-",
             r.judge?.scores.bear ?? "-",
@@ -340,6 +349,8 @@ function summaryTable(results: Result[]): string {
         : [
             golden.ticker,
             `error: ${error}`,
+            "-",
+            "-",
             "-",
             "-",
             "-",

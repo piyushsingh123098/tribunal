@@ -5,6 +5,7 @@ import { buildDataPack, toPromptText, type DataPack } from "@/lib/data/pack";
 import { getAdminClient, type AdminClient } from "@/lib/db/server";
 import type { Database, Json } from "@/lib/db/types";
 import { PROMPT_VERSION, type AgentRole, type LLMRole } from "./config";
+import { JUDGE_VOTES, publishVotes } from "./reasoning";
 import {
   checkNewsClaims,
   checkRebuttalDescriptions,
@@ -30,6 +31,7 @@ import {
   type Verdict,
 } from "./schemas";
 import {
+  dropInvalidConditions,
   misdescribedRebuttals,
   needsRegeneration,
   unsupportedNews,
@@ -86,12 +88,14 @@ export type TribunalReport = {
 
 export type TribunalEvent =
   | { type: "pack_ready"; ticker: string; asOf: string }
-  | { type: "agent_started"; agent: AgentRole; round: Round }
+  // `vote` is 1 to 3 on the Judge's events: it rules three times.
+  | { type: "agent_started"; agent: AgentRole; round: Round; vote?: number }
   | {
       type: "agent_done";
       agent: AgentRole;
       round: Round;
       output: AgentOutput;
+      vote?: number;
     }
   | {
       type: "verification";
@@ -99,6 +103,7 @@ export type TribunalEvent =
       round: Round;
       result: Verification;
       regenerating: boolean;
+      vote?: number;
     }
   | { type: "verdict"; verdict: Verdict }
   | { type: "saved"; id: string; status: ReportStatus; cached: boolean }
@@ -130,6 +135,10 @@ type Step<T> = {
   /** Cited items left after cleanup, and how many the format needs. */
   items: (output: T) => number;
   minItems: number;
+  /** Which of the Judge's votes this is. */
+  vote?: number;
+  /** Last clean-up of an answer that had to be redone. */
+  afterRedo?: (v: Verified<T>) => Verified<T>;
   /** A further model check after the news check, e.g. on the Judge's account of rebuttals. */
   extraCheck?: (
     v: Verified<T>,
@@ -153,6 +162,7 @@ const problems = (v: Verification) =>
   v.momentum_factors.length +
   v.weak_conditions.length +
   v.met_conditions.length +
+  (v.dropped_conditions?.length ?? 0) +
   (v.one_sided_conditions ? 1 : 0) +
   (v.unbalanced_factors ? 1 : 0) +
   unsupportedNews(v).length +
@@ -259,6 +269,10 @@ async function withRebuttalCheck(
   return { output: flagged, result: { ...result, rebuttal_checks: checks } };
 }
 
+/** Where a step's checks are kept. The published vote's move to "judge.verdict". */
+const stepKey = (s: { agent: AgentRole; round: Round; vote?: number }) =>
+  `${s.agent}.${s.vote ? `vote${s.vote}` : s.round}`;
+
 /**
  * Call one agent and verify its answer. Bad numbers, banned words or too few
  * cited items earn one more try with the problems spelled out; after that the
@@ -270,7 +284,8 @@ async function runStep<T extends AgentOutput>(
 ): Promise<T> {
   const { agent, round, system, schema, verify, items, minItems } = step;
   const { emit, report } = ctx;
-  emit({ type: "agent_started", agent, round });
+  const vote = step.vote ? { vote: step.vote } : {};
+  emit({ type: "agent_started", agent, round, ...vote });
 
   const record = (who: LLMRole, r: LLMResult<unknown>) =>
     report.usage.push({
@@ -302,13 +317,14 @@ async function runStep<T extends AgentOutput>(
     round,
     result: best.result,
     regenerating: regenerate,
+    ...vote,
   });
 
   if (regenerate) {
     first = best.result;
     try {
       const second = await ask(
-        `${step.user}\n\nYOUR PREVIOUS ANSWER\n${JSON.stringify(asWritten(best.output))}\n\nIt failed these checks:\n${verificationFeedback(best.result)}\nReply with the full corrected JSON object. Change only what is needed.`,
+        `${step.user}\n\nYOUR PREVIOUS ANSWER\n${JSON.stringify(asWritten(best.output))}\n\nIt failed these checks:\n${verificationFeedback(best.result, report.pack)}\nReply with the full corrected JSON object. Change only what is needed.`,
       );
       emit({
         type: "verification",
@@ -316,24 +332,27 @@ async function runStep<T extends AgentOutput>(
         round,
         result: second.result,
         regenerating: false,
+        ...vote,
       });
       if (problems(second.result) <= problems(best.result)) best = second;
     } catch (e) {
       // The first answer is still usable, with its flags.
       emit({ type: "error", agent, round, message: errorMessage(e) });
     }
+    if (step.afterRedo) best = step.afterRedo(best);
   }
 
   if (items(best.output) === 0)
     throw new Error("no argument with a valid citation");
-  report.verification[`${agent}.${round}`] = {
+  report.verification[stepKey(step)] = {
     ...best.result,
     warnings:
       isBad(best) ||
+      (best.result.dropped_conditions?.length ?? 0) > 0 ||
       best.result.news_checks.some((c) => c.verdict !== "supported"),
     ...(first ? { first_attempt: first } : {}),
   };
-  emit({ type: "agent_done", agent, round, output: best.output });
+  emit({ type: "agent_done", agent, round, output: best.output, ...vote });
   return best.output;
 }
 
@@ -398,31 +417,55 @@ async function debate(ctx: RunContext): Promise<ReportStatus> {
   if (!rebutted || !bull.rebuttal || !bear.rebuttal) return "failed";
   const rebuttals = { bull: bull.rebuttal, bear: bear.rebuttal };
 
-  try {
-    report.judge = await runStep<Verdict>(ctx, {
-      agent: "judge",
-      round: "verdict",
-      system: JUDGE_SYSTEM,
-      user: [
-        packText,
-        renderOpening("bull", opening.bull),
-        renderOpening("bear", opening.bear),
-        renderRebuttal("bull", bull.rebuttal),
-        renderRebuttal("bear", bear.rebuttal),
-      ].join("\n\n"),
-      schema: verdictInput,
-      verify: (v) => verifyVerdict(pack, v),
-      items: (v) => v.decisive_factors.length,
-      minItems: 3,
-      extraCheck: (v, onCall) => withRebuttalCheck(ctx, v, rebuttals, onCall),
-    });
-  } catch (e) {
-    fail(ctx, e, "judge", "verdict");
-    return "failed";
-  }
+  const ballots = Array.from({ length: JUDGE_VOTES }, (_, i) => i + 1);
+  const rulings = await Promise.allSettled(
+    ballots.map((vote) =>
+      runStep<Verdict>(ctx, {
+        agent: "judge",
+        vote,
+        round: "verdict",
+        system: JUDGE_SYSTEM,
+        user: [
+          packText,
+          renderOpening("bull", opening.bull),
+          renderOpening("bear", opening.bear),
+          renderRebuttal("bull", rebuttals.bull),
+          renderRebuttal("bear", rebuttals.bear),
+        ].join("\n\n"),
+        schema: verdictInput,
+        verify: (v) => verifyVerdict(pack, v),
+        items: (v) => v.decisive_factors.length,
+        minItems: 3,
+        extraCheck: (v, onCall) => withRebuttalCheck(ctx, v, rebuttals, onCall),
+        afterRedo: (v) => dropInvalidConditions(pack, v),
+      }),
+    ),
+  );
+  const votes = rulings.flatMap((r, i) => {
+    if (r.status === "rejected") {
+      fail(ctx, r.reason, "judge", "verdict");
+      return [];
+    }
+    const key = stepKey({ agent: "judge", round: "verdict", vote: ballots[i] });
+    const checks = report.verification[key]!;
+    delete report.verification[key];
+    return [
+      {
+        verdict: r.value,
+        checks,
+        problems: problems(checks),
+        warnings: checks.warnings,
+      },
+    ];
+  });
+  if (votes.length === 0) return "failed";
+  const { verdict, chosen } = publishVotes(votes);
+  report.judge = verdict;
+  report.verification["judge.verdict"] = votes[chosen]!.checks;
   ctx.emit({ type: "verdict", verdict: report.judge });
 
-  return Object.values(report.verification).some((v) => v.warnings)
+  return votes.length < JUDGE_VOTES ||
+    Object.values(report.verification).some((v) => v.warnings)
     ? "completed_with_warnings"
     : "completed";
 }

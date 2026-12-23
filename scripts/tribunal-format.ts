@@ -1,5 +1,5 @@
 /** Plain-text rendering of a tribunal report for the terminal and eval files. */
-import type { Rebuttal } from "@/lib/agents/schemas";
+import { STANCES, type Rebuttal, type Verdict } from "@/lib/agents/schemas";
 import type { SideCase, TribunalReport } from "@/lib/agents/tribunal";
 import { noteId } from "@/lib/data/pack";
 
@@ -64,6 +64,13 @@ function rebuttalLines(r: Rebuttal, opponent: string): string[] {
   ];
 }
 
+/** "Favourable 2, Neutral 1" */
+export const voteCount = (v: Verdict) =>
+  STANCES.flatMap((s) => {
+    const n = v.judge_votes?.filter((x) => x.stance === s).length;
+    return n ? [`${s} ${n}`] : [];
+  }).join(", ") || "-";
+
 function verdictLines(r: TribunalReport): string[] {
   if (!r.judge) return [heading("VERDICT"), "(no verdict)"];
   const v = r.judge;
@@ -73,6 +80,11 @@ function verdictLines(r: TribunalReport): string[] {
     v.judge_stance
       ? `${v.stance.toUpperCase()}  (confidence ${v.confidence}; factor weights bull ${v.scores.bull}, bear ${v.scores.bear}${v.weight_stance ? ` give ${v.weight_stance}` : ""}; the Judge said ${v.judge_stance})`
       : `${v.stance.toUpperCase()}  (confidence ${v.confidence}, bull ${v.scores.bull}/10, bear ${v.scores.bear}/10)`,
+    ...(v.judge_votes
+      ? [
+          `Votes: ${voteCount(v)}${v.borderline ? " (borderline)" : ""}. Weights per vote: ${v.judge_votes.map((x) => `${x.scores.bull}-${x.scores.bear}${x.published ? "*" : ""}`).join(", ")} (* reasoning shown)`,
+        ]
+      : []),
     ...(v.stance_before_close_score_rule
       ? [
           `Scores too close: recorded as Neutral, the Judge said ${v.stance_before_close_score_rule}.`,
@@ -130,7 +142,7 @@ export function verificationLines(r: TribunalReport): string[] {
             `no valuation ${w === "summary" ? "view in the summary" : "argument"}`,
         ),
         ...(x.momentum_factors ?? []).map(
-          (w) => `${w} cites only price and momentum`,
+          (w) => `${w} has no facts but price and momentum`,
         ),
         ...(x.weak_conditions ?? []).map(
           (t) => `condition compares nothing: "${t}"`,
@@ -138,6 +150,7 @@ export function verificationLines(r: TribunalReport): string[] {
         ...(x.met_conditions ?? []).map(
           (c) => `condition already true (${c.now}): "${c.condition}"`,
         ),
+        ...(x.dropped_conditions ?? []).map((t) => `condition dropped: "${t}"`),
         ...(x.one_sided_conditions ? ["conditions point one way only"] : []),
         ...(x.unbalanced_factors
           ? ["all decisive factors favour one side"]
@@ -172,7 +185,12 @@ export function verificationLines(r: TribunalReport): string[] {
 }
 
 function evidenceLines(r: TribunalReport): string[] {
-  const text = JSON.stringify([r.bull, r.bear, r.judge]);
+  // Only the vote whose reasoning is shown.
+  const text = JSON.stringify([
+    r.bull,
+    r.bear,
+    { ...r.judge, judge_votes: undefined },
+  ]);
   const used = new Set(text.match(/\b(?:[FN]|NOTE)\d+\b/g) ?? []);
   return [
     heading("EVIDENCE USED"),

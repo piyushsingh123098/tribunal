@@ -1,5 +1,11 @@
 import type { DataPack } from "@/lib/data/pack";
-import type { Opening, Stance, Verdict } from "./schemas";
+import {
+  STANCES,
+  type JudgeVote,
+  type Opening,
+  type Stance,
+  type Verdict,
+} from "./schemas";
 import { extractNumbers } from "./verify";
 
 /**
@@ -28,6 +34,12 @@ export const MOMENTUM_FACTS = new Set([
 /** A factor that cites only how the share traded. */
 export const isMomentumOnly = (evidence: string[]) =>
   evidence.length > 0 && evidence.every((id) => MOMENTUM_FACTS.has(id));
+
+/** A decisive factor whose facts are all about price, whatever news it also cites. */
+export function decidesOnMomentum(evidence: string[]): boolean {
+  const facts = evidence.filter((id) => /^F\d/.test(id));
+  return facts.length > 0 && isMomentumOnly(facts);
+}
 
 const MULTIPLES = ["F7", "F8"]; // P/E, P/B
 const RETURNS_AND_GROWTH = ["F11", "F12", "F17", "F18", "F34", "F35"];
@@ -92,9 +104,17 @@ export function uncomparedWords(text: string, evidence?: string[]): string[] {
 const TREND =
   /\b(?:for (?:two|three|four|\d+) (?:more |consecutive )?(?:quarters|years)|consecutive|again|keeps?|continues? to|another (?:quarter|year)|over (?:the next|time)|turns? (?:negative|positive))\b/i;
 
+/** Gross and net versions of one figure: net can't pass gross in practice. */
+const NEVER_CROSS = [
+  ["F13", "F14"], // operating and net margin
+  ["F27", "F28"], // gross and net NPA
+];
+
 /** A condition must compare two pack values, or give one with a direction over time. */
 export function isWeakCondition(condition: string): boolean {
   const cited = new Set(condition.match(/\b[FN]\d+\b/g) ?? []);
+  if (NEVER_CROSS.some((pair) => pair.every((id) => cited.has(id))))
+    return true;
   if (cited.size >= 2) return false;
   return (
     cited.size === 0 ||
@@ -133,6 +153,55 @@ export function alreadyHolds(pack: DataPack, condition: string): string | null {
   return holds ? `${a.display} against ${b.display}` : null;
 }
 
+/** Pairs worth watching. The first rising above the second is good news. */
+const WATCHED_PAIRS: [string, string, string, string][] = [
+  ["F12", "ROCE", "F11", "ROE"],
+  ["F35", "Earnings growth", "F34", "revenue growth"],
+  ["F18", "Quarterly earnings growth", "F17", "quarterly revenue growth"],
+  ["F17", "Quarterly revenue growth", "F34", "full-year revenue growth"],
+  ["F18", "Quarterly earnings growth", "F35", "full-year earnings growth"],
+];
+const WATCHED_SIGNS: [string, string][] = [
+  ["F34", "Revenue growth"],
+  ["F35", "Earnings growth"],
+];
+/** One value over time, so that both directions always have an option. */
+const WATCHED_TRENDS: [string, string, good: "rises" | "falls"][] = [
+  ["F11", "ROE", "rises"],
+  ["F13", "Operating margin", "rises"],
+  ["F28", "Net NPA", "falls"],
+];
+
+/** Conditions that aren't true for this stock today, for the Judge to pick from. */
+export function openConditions(
+  pack: DataPack,
+): Verdict["what_would_change_view"] {
+  const value = (id: string) => pack.facts.find((f) => f.id === id)?.value;
+  const all: Verdict["what_would_change_view"] = [];
+  for (const [a, nameA, b, nameB] of WATCHED_PAIRS) {
+    if (value(a) === undefined || value(b) === undefined) continue;
+    const pair = (verb: string) => `${nameA} [${a}] ${verb} ${nameB} [${b}]`;
+    all.push(
+      { condition: pair("rises above"), towards: "Favourable" },
+      { condition: pair("falls below"), towards: "Cautious" },
+    );
+  }
+  for (const [id, name] of WATCHED_SIGNS)
+    if (value(id) !== undefined)
+      all.push(
+        { condition: `${name} [${id}] turns positive`, towards: "Favourable" },
+        { condition: `${name} [${id}] turns negative`, towards: "Cautious" },
+      );
+  for (const [id, name, good] of WATCHED_TRENDS)
+    if (value(id) !== undefined)
+      for (const verb of ["rises", "falls"] as const)
+        all.push({
+          condition: `${name} [${id}] ${verb} for two more quarters`,
+          towards: verb === good ? "Favourable" : "Cautious",
+        });
+  return all.filter((c) => !alreadyHolds(pack, c.condition));
+}
+
 export const isOneSided = (v: Pick<Verdict, "what_would_change_view">) =>
   !(["Favourable", "Cautious"] as const).every((t) =>
     v.what_would_change_view.some((c) => c.towards === t),
@@ -159,7 +228,7 @@ const KEY_FACTS =
 export function decideVerdict(pack: DataPack, v: Verdict): Verdict {
   const total = (side: "bull" | "bear") =>
     v.decisive_factors
-      .filter((f) => f.favours === side && !isMomentumOnly(f.evidence))
+      .filter((f) => f.favours === side && !decidesOnMomentum(f.evidence))
       .reduce((sum, f) => sum + f.weight, 0);
   const scores = { bull: total("bull"), bear: total("bear") };
   const lead = scores.bull - scores.bear;
@@ -183,4 +252,44 @@ export function decideVerdict(pack: DataPack, v: Verdict): Verdict {
         ? "high"
         : "medium";
   return { ...v, scores, stance, weight_stance, confidence };
+}
+
+/** How many times the Judge rules on the same debate, and how many must agree. */
+export const JUDGE_VOTES = 3;
+const MAJORITY = 2;
+
+/**
+ * One verdict from the Judge's votes. The majority stance is published, with
+ * the reasoning of the cleanest vote that gave it. No majority, or a lead of
+ * exactly STANCE_LEAD in that vote, is too close to call: Neutral, borderline.
+ */
+export function publishVotes(
+  votes: { verdict: Verdict; problems: number; warnings: boolean }[],
+): { verdict: Verdict; chosen: number } {
+  const majority = STANCES.find(
+    (s) => votes.filter((v) => v.verdict.stance === s).length >= MAJORITY,
+  );
+  const agreeing = votes.filter(
+    (v) => v.verdict.stance === (majority ?? "Neutral"),
+  );
+  const best = (agreeing.length ? agreeing : votes).reduce((a, b) =>
+    b.problems < a.problems ? b : a,
+  );
+  const { scores, confidence } = best.verdict;
+  const borderline =
+    !majority || Math.abs(scores.bull - scores.bear) === STANCE_LEAD;
+  return {
+    chosen: votes.indexOf(best),
+    verdict: {
+      ...best.verdict,
+      stance: borderline ? "Neutral" : majority,
+      confidence: borderline && confidence === "high" ? "medium" : confidence,
+      ...(borderline ? { borderline } : {}),
+      judge_votes: votes.map((v): JudgeVote => ({
+        ...v.verdict,
+        warnings: v.warnings,
+        ...(v === best ? { published: true } : {}),
+      })),
+    },
+  };
 }

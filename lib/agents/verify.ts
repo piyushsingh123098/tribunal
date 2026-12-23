@@ -15,6 +15,8 @@ import {
   MARKET_CONTEXT_STRENGTH,
   isWeakCondition,
   alreadyHolds,
+  decidesOnMomentum,
+  openConditions,
   lacksValuationArgument,
   summaryLacksValuation,
   uncomparedWords,
@@ -280,12 +282,14 @@ export type Verification = {
   uncompared_words: { word: string; where: string }[];
   /** Where a required valuation argument or view is missing: "arguments" or "summary". */
   missing_valuation: string[];
-  /** Decisive factors that cite only price and momentum facts. */
+  /** Decisive factors whose facts are all price and momentum, with or without news. */
   momentum_factors: string[];
   /** Conditions that compare nothing: no second pack value and no trend over time. */
   weak_conditions: string[];
   /** Conditions the pack already meets, with today's figures. */
   met_conditions: { condition: string; now: string }[];
+  /** Conditions deleted because they still failed a check after the redo. */
+  dropped_conditions?: string[];
   /** All conditions point the same way. */
   one_sided_conditions?: true;
   /** Every decisive factor favours the same side. */
@@ -512,7 +516,7 @@ export function verifyVerdict(pack: DataPack, v: Verdict): Verified<Verdict> {
     (f) => `${f.factor.replace(/\.$/, "")}. ${f.why_it_stands}`,
   );
   factors.forEach((f, i) => {
-    if (isMomentumOnly(f.evidence))
+    if (decidesOnMomentum(f.evidence))
       c.result.momentum_factors.push(`decisive_factors[${i}]`);
   });
   if (isUnbalanced({ decisive_factors: factors }))
@@ -536,8 +540,50 @@ export function verifyVerdict(pack: DataPack, v: Verdict): Verified<Verdict> {
   };
 }
 
+const CONDITIONS = "what_would_change_view";
+const inConditions = (x: { where: string }) => x.where.startsWith(CONDITIONS);
+
+/** After the redo: delete the conditions that still fail a check, and record them. */
+export function dropInvalidConditions(
+  pack: DataPack,
+  { output, result }: Verified<Verdict>,
+): Verified<Verdict> {
+  const flagged = new Set(
+    [
+      ...result.unverified_numbers,
+      ...result.qualifier_mismatches,
+      ...result.uncompared_words,
+    ].map((x) => x.where),
+  );
+  const invalid = output[CONDITIONS].map(
+    ({ condition }, i) =>
+      flagged.has(`${CONDITIONS}[${i}]`) ||
+      isWeakCondition(condition) ||
+      alreadyHolds(pack, condition) !== null,
+  );
+  if (!invalid.includes(true)) return { output, result };
+  const kept = output[CONDITIONS].filter((_, i) => !invalid[i]);
+  const cleaned: Verification = {
+    ...result,
+    unverified_numbers: result.unverified_numbers.filter(
+      (x) => !inConditions(x),
+    ),
+    qualifier_mismatches: result.qualifier_mismatches.filter(
+      (x) => !inConditions(x),
+    ),
+    uncompared_words: result.uncompared_words.filter((x) => !inConditions(x)),
+    weak_conditions: [],
+    met_conditions: [],
+    dropped_conditions: output[CONDITIONS].filter((_, i) => invalid[i]).map(
+      (c) => c.condition,
+    ),
+  };
+  if (isOneSided({ [CONDITIONS]: kept })) cleaned.one_sided_conditions = true;
+  return { output: { ...output, [CONDITIONS]: kept }, result: cleaned };
+}
+
 /** What to tell an agent whose answer failed verification. */
-export function verificationFeedback(v: Verification): string {
+export function verificationFeedback(v: Verification, pack?: DataPack): string {
   const lines: string[] = [];
   if (v.unverified_numbers.length)
     lines.push(
@@ -565,15 +611,15 @@ export function verificationFeedback(v: Verification): string {
     );
   if (v.momentum_factors.length)
     lines.push(
-      `${v.momentum_factors.join(", ")} cite only price and momentum facts. Price moves are context, not a decisive factor: replace them with business facts.`,
+      `${v.momentum_factors.join(", ")} cite no facts other than price and momentum. Price moves are context, not a decisive factor, even with a headline about them: replace them with business facts.`,
     );
   if (v.weak_conditions.length)
     lines.push(
-      `These what_would_change_view conditions compare nothing: ${v.weak_conditions.map((t) => `"${t}"`).join(", ")}. Compare two pack values with both IDs ("ROCE [F12] falls below ROE [F11]") or give one with a direction over time ("Net NPA [F28] rises for two more quarters").`,
+      `These what_would_change_view conditions compare nothing: ${v.weak_conditions.map((t) => `"${t}"`).join(", ")}.`,
     );
   if (v.met_conditions.length)
     lines.push(
-      `These what_would_change_view conditions are already true today, so they can't change the view: ${v.met_conditions.map((c) => `"${c.condition}" (now ${c.now})`).join(", ")}. Replace each with something that isn't true yet, or give one pack value with a direction over time ("Operating margin [F13] rises for two more quarters"). Check that "towards" still fits.`,
+      `These what_would_change_view conditions are already true today, so they can't change the view: ${v.met_conditions.map((c) => `"${c.condition}" (now ${c.now})`).join(", ")}.`,
     );
   if (v.unbalanced_factors)
     lines.push(
@@ -583,6 +629,22 @@ export function verificationFeedback(v: Verification): string {
     lines.push(
       'what_would_change_view needs at least one condition "towards": "Favourable" and one "towards": "Cautious".',
     );
+  if (
+    pack &&
+    (v.weak_conditions.length ||
+      v.met_conditions.length ||
+      v.one_sided_conditions ||
+      v.unverified_numbers.some(inConditions))
+  ) {
+    const options = (towards: "Favourable" | "Cautious") =>
+      openConditions(pack)
+        .filter((c) => c.towards === towards)
+        .map((c) => `"${c.condition}"`)
+        .join("; ");
+    lines.push(
+      `Replace every failed condition with one from this list, word for word. None of them is true for this stock today. "towards": "Favourable": ${options("Favourable")}. "towards": "Cautious": ${options("Cautious")}. Use at least one from each side.`,
+    );
+  }
   for (const c of misdescribedRebuttals(v))
     lines.push(
       `${c.where}: why_it_stands misdescribes the rebuttal (${c.reason}). Quote or closely paraphrase what the rebuttal actually said.`,
