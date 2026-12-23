@@ -256,6 +256,25 @@
   }
 }
 
+/* DotField's dots where it draws no canvas; same 13px grid. */
+.resting-dots {
+  display: none;
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, #fff 1.3px, transparent 1.8px) 0 0 / 13px
+    13px;
+  opacity: 0.45;
+  mask:
+    linear-gradient(to right, #000, transparent 30% 70%, #000),
+    linear-gradient(transparent, #000 40% 60%, transparent);
+  mask-composite: intersect;
+}
+@media not all and (hover: hover) and (pointer: fine) {
+  .resting-dots {
+    display: block;
+  }
+}
+
 /* With less motion, changes may fade but nothing travels, tips or grows. */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -291,23 +310,13 @@
   [data-seen="true"] .flow {
     animation: flow 900ms linear 10;
   }
-  /* DotField's dots where it draws no canvas; same 13px grid. */
-  .resting-dots {
-    display: none;
-    position: absolute;
-    inset: 0;
-    background: radial-gradient(circle, #fff 1.3px, transparent 1.8px) 0 0 /
-      13px 13px;
-    opacity: 0.45;
-    mask:
-      linear-gradient(to right, #000, transparent 30% 70%, #000),
-      linear-gradient(transparent, #000 40% 60%, transparent);
-    mask-composite: intersect;
+  /* Live trials: things are laid down in turn, and waiting has a pulse. */
+  .land {
+    animation: swap 520ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    animation-delay: calc(var(--i, 0) * 260ms);
   }
-  @media not all and (hover: hover) and (pointer: fine) {
-    .resting-dots {
-      display: block;
-    }
+  .beat {
+    animation: beat 1100ms ease-in-out infinite alternate;
   }
   .palette[open] {
     animation: swap 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -350,6 +359,11 @@
   }
   to {
     clip-path: inset(-10% 0 -10% 0);
+  }
+}
+@keyframes beat {
+  to {
+    opacity: 0.45;
   }
 }
 @keyframes flow {

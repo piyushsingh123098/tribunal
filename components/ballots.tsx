@@ -5,24 +5,40 @@ const WHY = {
   no_majority: "No two votes agreed, so the verdict is Neutral.",
 } as const;
 
+/** How the vote went, in a sentence. */
+function Count({ votes: { ballots, tally, words } }: { votes: Votes }) {
+  if (ballots.length > 1)
+    return (
+      <>
+        <span className="font-medium tabular-nums">{tally}</span> vote: {words}
+      </>
+    );
+  return Math.abs(ballots[0]!.bull - ballots[0]!.bear) > 1
+    ? "One vote: its lead was too clear to need more"
+    : "One vote: the two sides were level, or nearly";
+}
+
+/** The count and why it is borderline, where the votes themselves are shown nearby. */
+export function Tally({ votes }: { votes: Votes }) {
+  return (
+    <div className="text-center">
+      <p className="text-small">
+        <Count votes={votes} />
+      </p>
+      {votes.borderline && (
+        <p className="mt-2 text-small text-quiet">{WHY[votes.borderline]}</p>
+      )}
+    </div>
+  );
+}
+
 /** How each of the Judge's votes went, with its weights. */
 export function Ballots({ votes }: { votes: Votes }) {
-  const { ballots, tally, words, borderline } = votes;
+  const { ballots, borderline } = votes;
   return (
     <div>
       <p className="text-small">
-        {ballots.length === 1 ? (
-          Math.abs(ballots[0]!.bull - ballots[0]!.bear) > 1 ? (
-            "One vote: its lead was too clear to need more"
-          ) : (
-            "One vote: the two sides were level, or nearly"
-          )
-        ) : (
-          <>
-            <span className="font-medium tabular-nums">{tally}</span> vote:{" "}
-            {words}
-          </>
-        )}
+        <Count votes={votes} />
       </p>
       <ol className="mt-3 grid grid-cols-3 gap-2">
         {ballots.map((b, i) => (

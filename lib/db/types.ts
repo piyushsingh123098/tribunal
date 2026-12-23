@@ -126,6 +126,45 @@ export type Database = {
           },
         ]
       }
+      live_runs: {
+        Row: {
+          counts: boolean
+          created_at: string
+          finished_at: string | null
+          id: string
+          report_id: string | null
+          status: string
+          ticker: string
+        }
+        ComputedFields: never
+        Insert: {
+          counts?: boolean
+          created_at?: string
+          finished_at?: string | null
+          id?: string
+          report_id?: string | null
+          status?: string
+          ticker: string
+        }
+        Update: {
+          counts?: boolean
+          created_at?: string
+          finished_at?: string | null
+          id?: string
+          report_id?: string | null
+          status?: string
+          ticker?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "live_runs_report_id_fkey"
+            columns: ["report_id"]
+            isOneToOne: false
+            referencedRelation: "reports"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       news: {
         Row: {
           fetched_at: string
@@ -198,6 +237,36 @@ export type Database = {
           },
         ]
       }
+      report_events: {
+        Row: {
+          created_at: string
+          event: NonNullable<Json>
+          run_id: string
+          seq: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          event: NonNullable<Json>
+          run_id: string
+          seq: number
+        }
+        Update: {
+          created_at?: string
+          event?: NonNullable<Json>
+          run_id?: string
+          seq?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "report_events_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "live_runs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       reports: {
         Row: {
           as_of: string | null
@@ -252,6 +321,33 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "stocks"
             referencedColumns: ["ticker"]
+          },
+        ]
+      }
+      run_quota: {
+        Row: {
+          day: string
+          run_id: string
+          visitor: string
+        }
+        ComputedFields: never
+        Insert: {
+          day: string
+          run_id: string
+          visitor: string
+        }
+        Update: {
+          day?: string
+          run_id?: string
+          visitor?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "run_quota_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: true
+            referencedRelation: "live_runs"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -423,7 +519,19 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      claim_live_run: {
+        Args: {
+          p_per_day: number
+          p_per_visitor: number
+          p_ticker: string
+          p_visitor: string
+        }
+        Returns: {
+          outcome: string
+          run_id: string
+          run_ticker: string
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never

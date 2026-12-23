@@ -49,6 +49,7 @@ cause-and-effect impact chains.
 /app         pages + API routes
 /lib/data    fetchers, metrics, data pack builder
 /lib/agents  bull, bear, judge, callLLM
+/lib/live    live trials: limits, job, event feed, page state
 /lib/db      Supabase clients + queries
 /lib/env.ts  env validation
 /scripts     jobs run by GitHub Actions (tsx)
@@ -66,6 +67,7 @@ See every token and component at `/design`. Tokens live in `app/globals.css`.
 - Hanken Grotesk for reading, headings and numbers. Instrument Serif only when the court speaks (stances, seal, "v.").
   JetBrains Mono for evidence IDs and run details.
 - `/` and `/method` read `loadDocket()` and `lib/view/eval.json`; a test fails when a newer eval isn't copied into that file.
+- Live trials (`docs/adr/001-live-runs.md`): the job in `lib/live/run.ts` maps engine events to `report_events`; the page rebuilds everything from those rows (`lib/live/state.ts`).
 - Sculptures come from `pnpm art`; every photo needs a source in `public/art/CREDITS.md`.
 - Motion explains something (scales tip, digits roll, dots follow the pointer) and stops for reduced motion.
 - Headlines with advice wording ("buy", "price target") are shown as withheld, with their ID, source and link.

@@ -22,11 +22,14 @@ export function StockHero({
   pack,
   stance,
   borderline,
+  action,
 }: {
   pack: PackView;
   /** Missing when no report exists yet. */
   stance?: Stance;
   borderline?: boolean;
+  /** Below the introduction, e.g. the button for a live trial. */
+  action?: React.ReactNode;
 }) {
   const { name, symbol, sector, industry, price, keyFacts } = pack;
   const statue = STATUES[stance ?? "Neutral"];
@@ -70,6 +73,7 @@ export function StockHero({
               </>
             )}
           </p>
+          {action}
         </div>
         <Seen>
           <div className="card-blue grid gap-10 lg:grid-cols-[20rem_1fr] lg:gap-16">

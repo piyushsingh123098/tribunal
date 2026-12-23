@@ -27,13 +27,14 @@ const each = <T>(list: T[] | undefined, text: (x: T) => string) =>
   (list ?? []).map(text);
 
 /** One line per problem in an answer. */
-function problems(v: Verification): string[] {
+export function problems(v: Verification): string[] {
   return [
     ...each(
       v.unverified_numbers,
       (n) => `The number ${n.text} isn't in the data or the cited headlines.`,
     ),
-    ...each(v.banned_terms, (t) => `Used a forbidden word: "${t}".`),
+    // The word itself stays off the screen.
+    ...each(v.banned_terms, () => "Used advice wording, which is forbidden."),
     ...each(
       v.qualifier_mismatches,
       (m) => `Described ${m.text} wrongly: the figure is ${m.expected}.`,

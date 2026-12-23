@@ -23,6 +23,7 @@
     "clean:news": "tsx --conditions=react-server scripts/clean-news.ts",
     "llm:check": "tsx --conditions=react-server scripts/llm-check.ts",
     "tribunal": "tsx --conditions=react-server scripts/tribunal.ts",
+    "live:run": "tsx --conditions=react-server scripts/live-run.ts",
     "tribunal:showcase": "tsx --conditions=react-server scripts/tribunal-showcase.ts",
     "recompute": "tsx --conditions=react-server scripts/recompute.ts",
     "eval": "tsx --conditions=react-server scripts/eval.ts",

@@ -4,6 +4,8 @@ import { Suspense } from "react";
 import { Ballots } from "@/components/ballots";
 import { ChecksPanel } from "@/components/checks-panel";
 import { CitedText } from "@/components/cited";
+import { Convene } from "@/components/convene";
+import { Courtroom } from "@/components/courtroom";
 import { ConditionList } from "@/components/condition-list";
 import { Debate } from "@/components/debate";
 import { FactTable } from "@/components/fact-table";
@@ -16,6 +18,7 @@ import { SectionNav } from "@/components/section-nav";
 import { Seen } from "@/components/seen";
 import { StanceSeal } from "@/components/stance-seal";
 import { SiteFooter } from "@/components/site-footer";
+import { SiteHeader } from "@/components/site-header";
 import { StockHero } from "@/components/stock-hero";
 import { STANCE_LEAD } from "@/lib/agents/reasoning";
 import { SHOWCASE_SYMBOLS } from "@/lib/data/showcase";
@@ -30,6 +33,7 @@ export const generateStaticParams = () =>
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const page = await loadStock((await params).symbol);
+  if (page.kind === "new") return { title: `${page.symbol}, Tribunal` };
   const pack =
     page.kind === "report"
       ? page.report
@@ -69,10 +73,58 @@ async function Stock({ params }: Pick<Props, "params">) {
         </p>
       </div>
     );
-  return page.kind === "report" ? (
-    <Report report={page.report} />
-  ) : (
-    <DataOnly pack={page.pack} />
+  const stock =
+    page.kind === "report"
+      ? page.report
+      : page.kind === "data"
+        ? page.pack
+        : { symbol: page.symbol, name: page.symbol };
+  return (
+    <Courtroom
+      ticker={`${stock.symbol}.NS`}
+      symbol={stock.symbol}
+      name={stock.name}
+      madeAt={page.kind === "report" ? page.madeAt : undefined}
+      header={<SiteHeader />}
+    >
+      {page.kind === "report" ? (
+        <Report report={page.report} due={page.due} />
+      ) : page.kind === "data" ? (
+        <DataOnly pack={page.pack} />
+      ) : (
+        <NewStock symbol={page.symbol} />
+      )}
+    </Courtroom>
+  );
+}
+
+/** A symbol nobody has asked about before. */
+function NewStock({ symbol }: { symbol: string }) {
+  return (
+    <div
+      data-ground="dark"
+      className="-mb-28 min-h-screen bg-linear-to-b from-ink via-navy to-ink pb-28 text-fg"
+    >
+      <SiteHeader />
+      <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 pt-16 md:grid-cols-[1fr_auto] md:px-8 md:pt-20">
+        <div>
+          <h1 className="max-w-3xl text-head tight md:text-display">
+            {symbol} hasn&apos;t been before this court
+          </h1>
+          <p className="mt-6 max-w-md text-lead">
+            The clerk can fetch its prices, accounts and headlines now, and the
+            Bull and the Bear will argue over them.
+          </p>
+          <Convene />
+        </div>
+        <Sculpture
+          name="judge"
+          sizes="(min-width: 768px) 320px, 160px"
+          eager
+          className="h-auto w-40 md:w-80"
+        />
+      </div>
+    </div>
   );
 }
 
@@ -83,13 +135,18 @@ const REPORT_LINKS = [
   ["checks", "Checks"],
 ] as const;
 
-function Report({ report }: { report: ReportView }) {
+function Report({ report, due }: { report: ReportView; due: boolean }) {
   const { verdict, evidence, sides, citedBy } = report;
   const { scores, stance, judge_stance, votes, borderline } = verdict;
   const lead = Math.abs(scores.bull - scores.bear);
   return (
     <>
-      <StockHero pack={report} stance={stance} borderline={borderline} />
+      <StockHero
+        pack={report}
+        stance={stance}
+        borderline={borderline}
+        action={due && <Convene again />}
+      />
       <SectionNav links={REPORT_LINKS} />
 
       <Section
@@ -296,7 +353,7 @@ function Limits({ pack, said = [] }: { pack: PackView; said?: string[] }) {
 function DataOnly({ pack }: { pack: PackView }) {
   return (
     <>
-      <StockHero pack={pack} />
+      <StockHero pack={pack} action={<Convene />} />
       {pack.missing.length + pack.notes.length > 0 && <Limits pack={pack} />}
       <Section
         id="evidence"

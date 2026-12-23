@@ -1,0 +1,38 @@
+name: Live trial
+
+# Started by the site when a visitor convenes the tribunal. See
+# docs/adr/001-live-runs.md. The database allows one at a time and 3 a day.
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: "Id of the waiting run in live_runs"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      # The site's address, to refresh its pages. Not a secret.
+      SITE_URL: ${{ vars.SITE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Trial
+        # The input goes through an env var, never into the script itself.
+        env:
+          RUN_ID: ${{ inputs.run }}
+        run: pnpm live:run --run "$RUN_ID"

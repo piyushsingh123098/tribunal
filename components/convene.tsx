@@ -1,0 +1,93 @@
+"use client";
+
+import Link from "next/link";
+import { useCourt, type Answer } from "./courtroom";
+
+const link = "underline underline-offset-4";
+
+function Reply({ answer, symbol }: { answer: Answer; symbol: string }) {
+  const docket = (
+    <Link href="/#docket" className={link}>
+      finished trials
+    </Link>
+  );
+  switch (answer.state) {
+    case "busy":
+      return (
+        <>
+          The court is hearing {answer.symbol}, and it holds one trial at a
+          time.{" "}
+          <Link
+            href={`/stock/${encodeURIComponent(answer.symbol)}`}
+            className={link}
+          >
+            Watch that one
+          </Link>
+          , or ask again in a few minutes.
+        </>
+      );
+    case "visitor_limit":
+      return (
+        <>
+          You have started {answer.limit} trials today, which is the most for
+          one visitor. The site runs on free AI allowances. Come back tomorrow,
+          or read the {docket}.
+        </>
+      );
+    case "day_limit":
+      return (
+        <>
+          Today&apos;s {answer.limit} live trials have all been held. The site
+          runs on free AI allowances, and they start again at midnight in India.
+          Until then, read the {docket}.
+        </>
+      );
+    case "no_such_stock":
+      return (
+        <>
+          Yahoo Finance knows no NSE stock with the symbol {symbol}. Check the
+          spelling, or read the {docket}.
+        </>
+      );
+    case "closed":
+      return <>Live trials are closed right now. Read the {docket} instead.</>;
+    case "lost":
+      return <>The request didn&apos;t get through. Try again.</>;
+    // The page changes by itself.
+    case "cached":
+    case "started":
+    case "joined":
+      return null;
+  }
+}
+
+/** The button that starts a live trial, and the court's reply when it can't. */
+export function Convene({ again = false }: { again?: boolean }) {
+  const { symbol, asking, answer, convene } = useCourt();
+  return (
+    <div className="mt-8 max-w-md">
+      <button
+        type="button"
+        onClick={convene}
+        disabled={asking}
+        className="rounded-full bg-white px-6 py-3.5 text-body font-medium text-ink transition-colors hover:bg-sky disabled:cursor-wait disabled:opacity-70"
+      >
+        {asking
+          ? "Calling the court…"
+          : again
+            ? "Convene a new trial"
+            : "Convene the tribunal"}
+      </button>
+      <div role="status" className="mt-4 text-small">
+        {answer ? (
+          <Reply answer={answer} symbol={symbol} />
+        ) : (
+          <span className="text-quiet">
+            {again && "Newer data has come in since this report. "}
+            You can watch the debate as it is written. It takes several minutes.
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}

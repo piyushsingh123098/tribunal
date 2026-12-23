@@ -10,7 +10,7 @@ type Round = "opening" | "rebuttal";
 const NAME = { bull: "The Bull", bear: "The Bear" } as const;
 
 /** Two or more options in a pill, the chosen one filled. */
-function Switch<T extends string>({
+export function Switch<T extends string>({
   label,
   options,
   value,
