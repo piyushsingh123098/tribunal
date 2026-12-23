@@ -7,7 +7,9 @@ const REACH = 150;
 
 /**
  * The hero's halftone field: dots grow towards the sides, breathe slowly, and
- * swell around the pointer. Still for people who ask for less motion.
+ * swell around the pointer. On touch screens they move only around a finger,
+ * since breathing would keep a phone's processor busy. Still for people who ask
+ * for less motion.
  */
 export function DotField({ className }: { className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -16,13 +18,17 @@ export function DotField({ className }: { className?: string }) {
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const breathes = matchMedia("(hover: hover)").matches;
     const pointer = { x: -999, y: -999, pull: 0, wanted: 0 };
     let width = 0;
     let height = 0;
     let frame = 0;
     let visible = true;
+    /** Moves only while drawing, so a pause doesn't make the dots jump. */
+    let clock = 0;
+    let last = 0;
 
-    const draw = (time: number) => {
+    const draw = () => {
       pointer.pull += (pointer.wanted - pointer.pull) * 0.08;
       ctx.clearRect(0, 0, width, height);
       ctx.fillStyle = "#fff";
@@ -30,7 +36,7 @@ export function DotField({ className }: { className?: string }) {
         for (let x = GAP / 2; x < width; x += GAP) {
           const side = Math.abs(x / width - 0.5) * 2;
           const rise = Math.sin((Math.PI * y) / height);
-          const wave = Math.sin(x / 90 + y / 60 + time / 1400) * 0.2 + 0.8;
+          const wave = Math.sin(x / 90 + y / 60 + clock / 1400) * 0.2 + 0.8;
           const near = Math.max(
             0,
             1 - Math.hypot(x - pointer.x, y - pointer.y) / REACH,
@@ -44,8 +50,14 @@ export function DotField({ className }: { className?: string }) {
         }
     };
     const loop = (time: number) => {
-      draw(time);
-      frame = visible ? requestAnimationFrame(loop) : 0;
+      clock += Math.min(50, time - last);
+      last = time;
+      draw();
+      const busy = breathes || pointer.wanted || pointer.pull > 0.01;
+      frame = visible && busy ? requestAnimationFrame(loop) : 0;
+    };
+    const wake = () => {
+      if (visible && !frame) frame = requestAnimationFrame(loop);
     };
     const fit = () => {
       const box = canvas.getBoundingClientRect();
@@ -55,13 +67,17 @@ export function DotField({ className }: { className?: string }) {
       canvas.width = width * ratio;
       canvas.height = height * ratio;
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      draw(0);
+      draw();
     };
     const move = (e: PointerEvent) => {
       const box = canvas.getBoundingClientRect();
       pointer.x = e.clientX - box.left;
       pointer.y = e.clientY - box.top;
       pointer.wanted = pointer.y < box.height ? 1 : 0;
+      if (pointer.wanted) wake();
+    };
+    const leave = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") pointer.wanted = 0;
     };
 
     const size = new ResizeObserver(fit);
@@ -70,15 +86,22 @@ export function DotField({ className }: { className?: string }) {
 
     const sight = new IntersectionObserver(([entry]) => {
       visible = !!entry?.isIntersecting;
-      if (visible && !frame) frame = requestAnimationFrame(loop);
+      if (breathes) wake();
     });
     sight.observe(canvas);
-    window.addEventListener("pointermove", move, { passive: true });
+    const watched = [
+      ["pointerdown", move],
+      ["pointermove", move],
+      ["pointerup", leave],
+      ["pointercancel", leave],
+    ] as const;
+    for (const [type, act] of watched)
+      window.addEventListener(type, act, { passive: true });
     return () => {
       cancelAnimationFrame(frame);
       size.disconnect();
       sight.disconnect();
-      window.removeEventListener("pointermove", move);
+      for (const [type, act] of watched) window.removeEventListener(type, act);
     };
   }, []);
   return <canvas ref={ref} aria-hidden className={className} />;

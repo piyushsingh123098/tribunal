@@ -137,13 +137,13 @@ function Report({ report }: { report: ReportView }) {
                   </dd>
                 </div>
               ))}
-              {judge_stance !== stance && (
-                <p className="text-small text-quiet sm:col-span-3">
-                  A stance is published only when the Judge&apos;s own call and
-                  the weights agree. Here they don&apos;t, so it is Neutral.
-                </p>
-              )}
             </dl>
+            {judge_stance !== stance && (
+              <p className="text-small text-quiet">
+                A stance is published only when the Judge&apos;s own call and
+                the weights agree. Here they don&apos;t, so it is Neutral.
+              </p>
+            )}
           </div>
         </div>
       </Section>

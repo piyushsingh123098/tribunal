@@ -255,6 +255,17 @@
   }
 }
 
+/* With less motion, changes may fade but nothing travels, tips or grows. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-property:
+      opacity, color, background-color, border-color !important;
+    transition-delay: 0s !important;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   html {
     scroll-behavior: smooth;
@@ -316,9 +327,9 @@
     transform: translateY(12px);
   }
 }
+/* No fade: half-faded text would be too pale to read. */
 @keyframes rise {
   from {
-    opacity: 0.2;
     transform: translateY(48px);
   }
 }
