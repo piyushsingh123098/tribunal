@@ -4,6 +4,7 @@
  *   pnpm tribunal:showcase             today's share (see rotation.ts)
  *   pnpm tribunal:showcase --status    only list which stocks have a report
  *   pnpm tribunal:showcase --all       every stock; far over Groq's daily limit
+ *   pnpm tribunal:showcase --provider gemini   today's share on one provider only
  *
  * Runs every weekday after ingest (.github/workflows/showcase.yml). Refreshes
  * run on Groq only: if its 200,000 daily tokens are gone, the old report stays
@@ -12,7 +13,7 @@
  */
 import { existsSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { callLLM, callOnly } from "@/lib/agents/llm";
+import { callLLM, callOnly, PROVIDER_NAMES } from "@/lib/agents/llm";
 import { runTribunal } from "@/lib/agents/tribunal";
 import { errorMessage } from "@/lib/data/errors";
 import { SHOWCASE_TICKERS } from "@/lib/data/showcase";
@@ -28,8 +29,12 @@ const { values: args } = parseArgs({
   options: {
     all: { type: "boolean", default: false },
     status: { type: "boolean", default: false },
+    provider: { type: "string" },
   },
 });
+const provider = PROVIDER_NAMES.find((p) => p === args.provider);
+if (args.provider && !provider)
+  throw new Error(`--provider must be one of: ${PROVIDER_NAMES.join(", ")}`);
 
 /** Lets the token window empty, so each report starts on the primary model. */
 const PAUSE_MS = 60_000;
@@ -89,7 +94,8 @@ async function main() {
       ? `Today: ${picked.map((s) => s.ticker).join(", ")}`
       : "Today's share is already done.",
   );
-  const onGroq = callOnly("groq");
+  const refresh = callOnly(provider ?? "groq");
+  const first = provider ? refresh : callLLM;
   const rows: (string | number)[][] = [];
   let made = 0;
   let pause = false;
@@ -98,7 +104,7 @@ async function main() {
     if (pause) await new Promise((r) => setTimeout(r, PAUSE_MS));
     console.log(`[${i + 1}/${picked.length}] ${ticker}`);
     try {
-      const r = await runTribunal(ticker, { llm: latest ? onGroq : callLLM });
+      const r = await runTribunal(ticker, { llm: latest ? refresh : first });
       pause = !r.cached;
       if (r.judge) made++;
       rows.push([
