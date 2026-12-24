@@ -9,8 +9,10 @@ import { Section } from "@/components/section";
 import { Seen } from "@/components/seen";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { CaseSkeleton, DocketSkeleton } from "@/components/skeleton";
 import { Stages } from "@/components/stages";
 import { TodaysCase } from "@/components/todays-case";
+import { SHOWCASE_SYMBOLS } from "@/lib/data/showcase";
 import { loadDocket } from "@/lib/view/docket";
 import evalRun from "@/lib/view/eval.json";
 import { day } from "@/lib/view/format";
@@ -20,6 +22,7 @@ export const metadata: Metadata = {
   title: "Tribunal: every stock gets a trial",
   description:
     "A Bull and a Bear argue over an Indian stock, and a Judge decides. Every claim is tied to its evidence. Educational research tool, not investment advice.",
+  alternates: { canonical: "/" },
 };
 
 export default function Home() {
@@ -46,7 +49,7 @@ export default function Home() {
               </div>
             </div>
             <div className="pt-64 md:pt-100 lg:col-span-5">
-              <Suspense fallback={<div className="card-blue h-120" />}>
+              <Suspense fallback={<CaseSkeleton />}>
                 <Featured />
               </Suspense>
             </div>
@@ -65,7 +68,9 @@ export default function Home() {
           label="The docket"
           title="Fifteen companies take turns in court, week after week."
         >
-          <Suspense fallback={<div className="h-screen" />}>
+          <Suspense
+            fallback={<DocketSkeleton count={SHOWCASE_SYMBOLS.length} />}
+          >
             <DocketTiles />
           </Suspense>
         </Section>

@@ -1,0 +1,131 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const DISCLAIMER = "Educational research tool, not investment advice.";
+// "Sell-off" is a fall in price, and headlines may report one.
+const ADVICE = /\b(buy|sell(?!-off)|target price|price target|multibagger)\b/i;
+
+/** What must be true of every page. */
+async function sound(page: Page) {
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(page.getByRole("main")).toHaveCount(1);
+  await expect(
+    page.getByText(DISCLAIMER, { exact: true }).last(),
+  ).toBeInViewport();
+  const spill = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(spill, "wider than the screen").toBeLessThanOrEqual(0);
+}
+
+let problems: string[];
+test.beforeEach(({ page }) => {
+  problems = [];
+  page.on("pageerror", (e) => problems.push(e.message));
+});
+test.afterEach(() => expect(problems).toEqual([]));
+
+test("the landing page shows today's case and all fifteen companies", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await sound(page);
+  await expect(page.locator("#docket li")).toHaveCount(15);
+  await expect(
+    page.getByRole("link", { name: "Read the whole trial" }),
+  ).toHaveAttribute("href", "/stock/IEX");
+  expect(await page.locator("main").innerText()).not.toMatch(ADVICE);
+});
+
+test("the docket can be filtered", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Awaiting trial/ }).click();
+  await expect(page.locator("#docket li")).toHaveCount(14);
+});
+
+test("a report shows its verdict, the Judge's own call and the weights", async ({
+  page,
+}) => {
+  await page.goto("/stock/IEX");
+  await sound(page);
+  const verdict = page.locator("#verdict");
+  await expect(verdict.getByRole("img", { name: /^Verdict: / })).toBeVisible();
+  for (const term of ["Published stance", "The Judge's own call", "Confidence"])
+    await expect(verdict.getByText(term)).toBeVisible();
+  await expect(page.locator("#debate")).toContainText("The Bull");
+  expect(await page.locator("main").innerText()).not.toMatch(ADVICE);
+});
+
+test("a citation leads to its evidence", async ({ page }) => {
+  await page.goto("/stock/IEX");
+  const chip = page.locator('#debate a[href^="#ev-F"]').first();
+  const target = await chip.getAttribute("href");
+  await chip.click();
+  await expect(page.locator(target!)).toBeInViewport();
+});
+
+test("the search palette opens a stock, by keyboard alone", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(async () => {
+    await page.keyboard.press("Control+k");
+    await expect(page.getByRole("combobox")).toBeFocused({ timeout: 1000 });
+  }).toPass();
+  await page.keyboard.type("tata cons");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/stock/TCS");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Tata");
+});
+
+test("an unknown address gives the 404 page", async ({ page }) => {
+  const res = await page.goto("/nowhere");
+  expect(res?.status()).toBe(404);
+  await sound(page);
+  await page.getByRole("button", { name: /Find a trial/ }).click();
+  await expect(page.getByRole("combobox")).toBeFocused();
+});
+
+test("a stock that can't exist says so", async ({ page }) => {
+  await page.goto("/stock/@@@");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(
+    "can't be an NSE symbol",
+  );
+  await sound(page);
+});
+
+test("when the day's trials are used up, the button says so", async ({
+  page,
+}) => {
+  await page.route("**/api/tribunal/*", (route) =>
+    route.fulfill({ status: 429, json: { state: "day_limit", limit: 3 } }),
+  );
+  await page.goto("/stock/TCS");
+  await sound(page);
+  await page.getByRole("button", { name: "Convene the tribunal" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "live trials" }),
+  ).toContainText("Today's 3 live trials have all been held.");
+});
+
+test("the method page explains the checks", async ({ page }) => {
+  await page.goto("/method");
+  await sound(page);
+  await expect(page.locator("#checks")).toBeVisible();
+});
+
+test("links have pictures, and search engines a map", async ({ request }) => {
+  for (const path of ["/", "/method", "/stock/IEX", "/stock/TCS"]) {
+    const html = await (await request.get(path)).text();
+    const picture = /property="og:image" content="([^"]+)"/.exec(html)?.[1];
+    expect(picture, path).toBeTruthy();
+    const res = await request.get(picture!);
+    expect(res.headers()["content-type"], path).toBe("image/png");
+    expect((await res.body()).length, path).toBeGreaterThan(20_000);
+  }
+  const map = await (await request.get("/sitemap.xml")).text();
+  expect(map.match(/<loc>/g)).toHaveLength(17);
+  expect(await (await request.get("/robots.txt")).text()).toContain(
+    "/sitemap.xml",
+  );
+});

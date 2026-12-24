@@ -94,13 +94,16 @@ export function Pipeline() {
   return (
     <div data-ground="dark" className="card-blue text-fg">
       <div className="dots" />
+      {/* Its own drawing: a hidden one can't lend its arrowhead. */}
+      <svg aria-hidden className="absolute size-0">
+        <Tip />
+      </svg>
       <svg
         viewBox="0 0 1160 400"
         role="img"
         aria-label={LABEL}
         className="hidden w-full lg:block"
       >
-        <Tip />
         <Node x={2} y={130} w={196} h={126} title="Sources" lines={TEXT.data} />
         <Node
           x={246}
@@ -157,7 +160,6 @@ export function Pipeline() {
         aria-label={LABEL}
         className="mx-auto w-full max-w-sm lg:hidden"
       >
-        <Tip />
         <Node x={40} y={2} w={240} h={124} title="Sources" lines={TEXT.data} />
         <Node
           x={40}

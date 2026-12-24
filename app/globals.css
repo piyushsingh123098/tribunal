@@ -122,6 +122,11 @@
   section[id] {
     scroll-margin-top: 4rem;
   }
+
+  /* Keeps focused links out from under the disclaimer bar. */
+  html {
+    scroll-padding-bottom: 4rem;
+  }
 }
 
 /* IDs, dates and table figures: mono, all figures one width. */
@@ -174,7 +179,7 @@
     to bottom,
     var(--color-ink),
     var(--color-navy) 18%,
-    var(--color-royal) 52%,
+    var(--color-royal) 58%,
     var(--color-sky) 82%,
     var(--color-paper)
   );

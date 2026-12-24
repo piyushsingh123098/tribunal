@@ -10,6 +10,8 @@ import { ConditionList } from "@/components/condition-list";
 import { Debate } from "@/components/debate";
 import { FactTable } from "@/components/fact-table";
 import { NewsList } from "@/components/news-list";
+import { Notice } from "@/components/notice";
+import { Retry } from "@/components/retry";
 import { RunCard } from "@/components/run-card";
 import { Scales } from "@/components/scales";
 import { Sculpture } from "@/components/sculpture";
@@ -19,6 +21,7 @@ import { Seen } from "@/components/seen";
 import { StanceSeal } from "@/components/stance-seal";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { StockSkeleton } from "@/components/skeleton";
 import { StockHero } from "@/components/stock-hero";
 import { STANCE_LEAD } from "@/lib/agents/reasoning";
 import { SHOWCASE_SYMBOLS } from "@/lib/data/showcase";
@@ -33,26 +36,29 @@ export const generateStaticParams = () =>
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const page = await loadStock((await params).symbol);
-  if (page.kind === "new") return { title: `${page.symbol}, Tribunal` };
-  const pack =
-    page.kind === "report"
-      ? page.report
-      : page.kind === "data"
-        ? page.pack
-        : null;
-  return pack
-    ? {
-        title: `${pack.name} (${pack.symbol}), Tribunal`,
-        description: `A Bull, a Bear and a Judge argue over ${pack.name}. Educational research tool, not investment advice.`,
-      }
-    : { title: "Tribunal" };
+  if (page.kind === "unknown") return { title: "Not a stock, Tribunal" };
+  // Pages without data have nothing to find, and there are endlessly many.
+  if (page.kind === "new" || page.kind === "offline")
+    return {
+      title: page.kind === "new" ? `${page.symbol}, Tribunal` : "Tribunal",
+      robots: { index: false },
+    };
+  const { name, symbol } = page.kind === "report" ? page.report : page.pack;
+  return {
+    title: `${name} (${symbol}), Tribunal`,
+    description:
+      page.kind === "report"
+        ? `The Tribunal's verdict on ${name}: ${page.report.verdict.stance}${page.report.verdict.borderline ? ", borderline" : ""}. A Bull and a Bear argued over it, with every claim tied to its evidence. Educational research tool, not investment advice.`
+        : `The data on ${name} that a Bull, a Bear and a Judge will argue over. Educational research tool, not investment advice.`,
+    alternates: { canonical: `/stock/${symbol}` },
+  };
 }
 
 export default function StockPage({ params }: Props) {
   return (
     <>
       <main>
-        <Suspense fallback={<div className="h-screen sky" />}>
+        <Suspense fallback={<StockSkeleton />}>
           <Stock params={params} />
         </Suspense>
       </main>
@@ -66,12 +72,17 @@ async function Stock({ params }: Pick<Props, "params">) {
   if (page.kind === "unknown") notFound();
   if (page.kind === "offline")
     return (
-      <div data-ground="dark" className="min-h-screen px-4 pt-40 sky md:px-8">
-        <h1 className="text-head tight">The records are out of reach</h1>
-        <p className="mt-4 max-w-prose text-body">
-          The database didn&apos;t answer. Reload the page in a minute.
+      <Notice
+        header={<SiteHeader />}
+        title="The records are out of reach"
+        statue="judge"
+      >
+        <p>
+          The database didn&apos;t answer. It usually comes back within a
+          minute.
         </p>
-      </div>
+        <Retry />
+      </Notice>
     );
   const stock =
     page.kind === "report"
@@ -101,30 +112,17 @@ async function Stock({ params }: Pick<Props, "params">) {
 /** A symbol nobody has asked about before. */
 function NewStock({ symbol }: { symbol: string }) {
   return (
-    <div
-      data-ground="dark"
-      className="-mb-28 min-h-screen bg-linear-to-b from-ink via-navy to-ink pb-28 text-fg"
+    <Notice
+      header={<SiteHeader />}
+      title={<>{symbol} hasn&apos;t been before this court</>}
+      statue="judge"
     >
-      <SiteHeader />
-      <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 pt-16 md:grid-cols-[1fr_auto] md:px-8 md:pt-20">
-        <div>
-          <h1 className="max-w-3xl text-head tight md:text-display">
-            {symbol} hasn&apos;t been before this court
-          </h1>
-          <p className="mt-6 max-w-md text-lead">
-            The clerk can fetch its prices, accounts and headlines now, and the
-            Bull and the Bear will argue over them.
-          </p>
-          <Convene />
-        </div>
-        <Sculpture
-          name="judge"
-          sizes="(min-width: 768px) 320px, 160px"
-          eager
-          className="h-auto w-40 md:w-80"
-        />
-      </div>
-    </div>
+      <p>
+        The clerk can fetch its prices, accounts and headlines now, and the Bull
+        and the Bear will argue over them.
+      </p>
+      <Convene />
+    </Notice>
   );
 }
 

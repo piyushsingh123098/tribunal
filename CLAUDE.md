@@ -52,7 +52,9 @@ cause-and-effect impact chains.
 /lib/live    live trials: limits, job, event feed, page state
 /lib/db      Supabase clients + queries
 /lib/env.ts  env validation
+/lib/share   share images (`next/og`); statues as PNG in /assets/share, from `pnpm art:share`
 /scripts     jobs run by GitHub Actions (tsx)
+/tests/smoke Playwright tests and their stand-in database, run by `pnpm smoke`
 /evals       golden stocks, eval results, prompt changelog, manual rubric
 /supabase    migrations
 /docs        phase guides

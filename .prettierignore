@@ -6,3 +6,4 @@ lib/db/types.ts
 CLAUDE.md
 AGENTS.md
 docs
+tests/smoke/db.json

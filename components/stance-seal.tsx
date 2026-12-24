@@ -1,3 +1,4 @@
+import { useId } from "react";
 import type { Stance } from "@/lib/agents/schemas";
 
 /**
@@ -23,7 +24,7 @@ export function StanceSeal({
     .replaceAll(" ", "\u00a0");
   // The rim text fills its circle whatever its length.
   const circle = 2 * Math.PI * 89;
-  const pathId = `rim-${rim.replace(/\W/g, "")}-${stance}${borderline ? "-b" : ""}`;
+  const pathId = useId();
   return (
     <figure className="w-full max-w-60">
       <svg

@@ -31,4 +31,5 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
-      - run: pnpm build
+      # Builds the site too, against a stand-in database, and opens it in Chrome.
+      - run: pnpm smoke

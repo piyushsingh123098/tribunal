@@ -5,6 +5,7 @@ import {
   JetBrains_Mono,
 } from "next/font/google";
 import { Disclaimer } from "@/components/disclaimer";
+import { siteUrl } from "@/lib/site";
 import "./globals.css";
 
 const display = Instrument_Serif({
@@ -26,9 +27,13 @@ const mono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: siteUrl(),
   title: "Tribunal",
   description:
     "AI equity research for Indian stocks. Educational research tool, not investment advice.",
+  // Each page's own title, description and picture are filled in by Next.
+  openGraph: { siteName: "Tribunal", type: "website", locale: "en_IN" },
+  twitter: { card: "summary_large_image" },
 };
 
 export default function RootLayout({

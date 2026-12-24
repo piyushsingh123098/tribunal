@@ -16,6 +16,7 @@ export const metadata: Metadata = {
   title: "Method, Tribunal",
   description:
     "How Tribunal turns public data into a debate and a verdict, and every check on the way. Educational research tool, not investment advice.",
+  alternates: { canonical: "/method" },
 };
 
 const LINKS = [
@@ -164,7 +165,7 @@ export default function MethodPage() {
         <header data-ground="dark" className="relative overflow-hidden sky">
           <DotField className="absolute inset-x-0 top-0 h-150 w-full" />
           <SiteHeader />
-          <div className="relative mx-auto max-w-7xl px-4 pt-20 pb-56 md:px-8 md:pt-32 md:pb-72">
+          <div className="relative mx-auto max-w-7xl px-4 pt-20 pb-68 md:px-8 md:pt-32 md:pb-72">
             <LensSculpture
               name="judge"
               sizes="(min-width: 768px) 288px, 112px"
@@ -179,7 +180,7 @@ export default function MethodPage() {
             </p>
           </div>
         </header>
-        <div className="-mt-32 md:-mt-40">
+        <div className="-mt-44 md:-mt-40">
           <SectionNav links={LINKS} />
         </div>
 
@@ -280,7 +281,7 @@ export default function MethodPage() {
               </p>
               <a
                 href={`https://github.com/piyushsingh123098/tribunal/blob/engine-v1.1/evals/results/${evalRun.file}`}
-                className="mt-4 inline-block text-small underline decoration-fg/40 underline-offset-4 hover:decoration-fg"
+                className="mt-4 inline-block py-1 text-small underline decoration-fg/40 underline-offset-4 hover:decoration-fg"
               >
                 Read the full results on GitHub
               </a>
