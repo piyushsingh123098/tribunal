@@ -8,7 +8,8 @@
  * Runs every weekday after ingest (.github/workflows/showcase.yml). Refreshes
  * run on Groq only: if its 200,000 daily tokens are gone, the old report stays
  * and the stock is first in line the next day. A stock's first report may fall
- * back to Gemini.
+ * back to Gemini. A refresh changes the published stance only when its votes
+ * are unanimous and its confidence is medium or high (evals/ENGINE.md).
  */
 import { existsSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -98,7 +99,10 @@ async function main() {
     if (pause) await new Promise((r) => setTimeout(r, PAUSE_MS));
     console.log(`[${i + 1}/${picked.length}] ${ticker}`);
     try {
-      const r = await runTribunal(ticker, { llm: latest ? onGroq : callLLM });
+      const r = await runTribunal(ticker, {
+        llm: latest ? onGroq : callLLM,
+        steady: true,
+      });
       pause = !r.cached;
       if (r.judge) made++;
       rows.push([

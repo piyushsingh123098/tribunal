@@ -1,4 +1,5 @@
 import { type DataPack, type Fact, noteId } from "@/lib/data/pack";
+import { wrongComparisons } from "./comparisons";
 import type { NewsCheck } from "./entailment";
 import {
   factQualifiers,
@@ -11,11 +12,9 @@ import {
   decideVerdict,
   isMomentumOnly,
   isOneSided,
-  isUnbalanced,
   MARKET_CONTEXT_STRENGTH,
   isWeakCondition,
   alreadyHolds,
-  decidesOnMomentum,
   openConditions,
   lacksValuationArgument,
   summaryLacksValuation,
@@ -267,6 +266,8 @@ function cleanEvidence(ids: string[], known: ReadonlySet<string>) {
 
 // ---------------------------------------------------------------- outputs
 
+const CONDITIONS = "what_would_change_view";
+
 export type Verification = {
   valid_citations: number;
   removed_citations: string[];
@@ -282,7 +283,9 @@ export type Verification = {
   uncompared_words: { word: string; where: string }[];
   /** Where a required valuation argument or view is missing: "arguments" or "summary". */
   missing_valuation: string[];
-  /** Decisive factors whose facts are all price and momentum, with or without news. */
+  /** "A exceeds B" where the pack says otherwise, with today's figures (prompts v9.3+). */
+  wrong_comparisons?: { text: string; where: string; now: string }[];
+  /** Decisive factors resting on price moves only (before v9.3; code now gives them no weight). */
   momentum_factors: string[];
   /** Conditions that compare nothing: no second pack value and no trend over time. */
   weak_conditions: string[];
@@ -292,7 +295,7 @@ export type Verification = {
   dropped_conditions?: string[];
   /** All conditions point the same way. */
   one_sided_conditions?: true;
-  /** Every decisive factor favours the same side. */
+  /** Every decisive factor favours the same side (before v9.3). */
   unbalanced_factors?: true;
   /** Does the Judge's account of each rebuttal match what was said? Filled in by the orchestrator. */
   rebuttal_checks: NewsCheck[];
@@ -313,11 +316,10 @@ export const needsRegeneration = (v: Verification) =>
   v.qualifier_mismatches.length > 0 ||
   v.uncompared_words.length > 0 ||
   v.missing_valuation.length > 0 ||
-  v.momentum_factors.length > 0 ||
+  (v.wrong_comparisons ?? []).length > 0 ||
   v.weak_conditions.length > 0 ||
   v.met_conditions.length > 0 ||
   v.one_sided_conditions === true ||
-  v.unbalanced_factors === true ||
   unsupportedNews(v).length > 0 ||
   misdescribedRebuttals(v).length > 0;
 
@@ -337,6 +339,7 @@ class Checker {
     qualifier_mismatches: [],
     uncompared_words: [],
     missing_valuation: [],
+    wrong_comparisons: [],
     momentum_factors: [],
     weak_conditions: [],
     met_conditions: [],
@@ -406,13 +409,18 @@ class Checker {
     this.result.uncompared_words.push(
       ...words.map((word) => ({ word, where })),
     );
+    // Conditions are about the future, so today's figures can't contradict them.
+    const wrong = where.startsWith(CONDITIONS)
+      ? []
+      : wrongComparisons(this.pack, text, evidence);
+    this.result.wrong_comparisons!.push(...wrong.map((w) => ({ ...w, where })));
     // IDs written inside the sentence count as cited too.
     const inline = text.match(/\bN\d+\b/g) ?? [];
     const cited = [
       ...new Set([...(evidence ?? this.cited), ...inline]),
     ].flatMap((id) => this.headlines.get(id) ?? []);
 
-    let ok = banned.length === 0 && words.length === 0;
+    let ok = !banned.length && !words.length && !wrong.length;
     const mismatches = unbackedQualifiers(text, [
       ...cited.map((h) => h.text),
       ...this.pack.notes,
@@ -510,17 +518,12 @@ export function verifyRebuttal(
 
 export function verifyVerdict(pack: DataPack, v: Verdict): Verified<Verdict> {
   const c = new Checker(pack);
+  // The arguments themselves were checked in the openings.
   const factors = c.items(
     "decisive_factors",
     v.decisive_factors,
-    (f) => `${f.factor.replace(/\.$/, "")}. ${f.why_it_stands}`,
+    (f) => f.why_it_stands,
   );
-  factors.forEach((f, i) => {
-    if (decidesOnMomentum(f.evidence))
-      c.result.momentum_factors.push(`decisive_factors[${i}]`);
-  });
-  if (isUnbalanced({ decisive_factors: factors }))
-    c.result.unbalanced_factors = true;
   c.text("summary", v.summary);
   if (summaryLacksValuation(v.summary))
     c.result.missing_valuation.push("summary");
@@ -540,7 +543,6 @@ export function verifyVerdict(pack: DataPack, v: Verdict): Verified<Verdict> {
   };
 }
 
-const CONDITIONS = "what_would_change_view";
 const inConditions = (x: { where: string }) => x.where.startsWith(CONDITIONS);
 
 /** After the redo: delete the conditions that still fail a check, and record them. */
@@ -609,9 +611,9 @@ export function verificationFeedback(v: Verification, pack?: DataPack): string {
     lines.push(
       "The summary gives no view of valuation. Say whether the P/E or P/B is justified by the pack's ROE, ROCE or growth.",
     );
-  if (v.momentum_factors.length)
+  if (v.wrong_comparisons?.length)
     lines.push(
-      `${v.momentum_factors.join(", ")} cite no facts other than price and momentum. Price moves are context, not a decisive factor, even with a headline about them: replace them with business facts.`,
+      `Comparisons that are the wrong way round: ${v.wrong_comparisons.map((c) => `"${c.text}" in ${c.where}, but today it is ${c.now}`).join("; ")}. Correct the claim and what you conclude from it, or replace the point.`,
     );
   if (v.weak_conditions.length)
     lines.push(
@@ -620,10 +622,6 @@ export function verificationFeedback(v: Verification, pack?: DataPack): string {
   if (v.met_conditions.length)
     lines.push(
       `These what_would_change_view conditions are already true today, so they can't change the view: ${v.met_conditions.map((c) => `"${c.condition}" (now ${c.now})`).join(", ")}.`,
-    );
-  if (v.unbalanced_factors)
-    lines.push(
-      "All decisive factors favour one side. At least one must favour each side: include the strongest point against your stance, weighted 1 to 3.",
     );
   if (v.one_sided_conditions)
     lines.push(
@@ -657,5 +655,6 @@ export function verificationFeedback(v: Verification, pack?: DataPack): string {
     lines.push(
       `These evidence IDs don't exist in the pack: ${v.removed_citations.join(", ")}.`,
     );
-  return lines.join("\n");
+  // The Judge calls its list "weights"; reports store it as decisive_factors.
+  return lines.join("\n").replaceAll("decisive_factors[", "weights[");
 }

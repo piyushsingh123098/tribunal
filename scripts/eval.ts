@@ -66,7 +66,7 @@ const checkerTokens = (r: TribunalReport) =>
     r.usage.filter((u) => u.agent === "checker").map((u) => u.input + u.output),
   );
 
-/** Every claim the qualifier or news check objected to, on either try. */
+/** Every claim the qualifier, comparison or news check objected to, on either try. */
 function caughtCases(results: Result[]) {
   return results.flatMap(({ golden, report }) =>
     Object.entries(report?.verification ?? {}).flatMap(([step, last]) => {
@@ -86,6 +86,10 @@ function caughtCases(results: Result[]) {
             m.claim,
             outcome,
           ],
+        })),
+        ...(v.wrong_comparisons ?? []).map((c) => ({
+          check: "comparison",
+          cells: [golden.ticker, step, `but ${c.now}`, c.text, outcome],
         })),
         ...v.news_checks
           .filter((c) => c.verdict !== "supported")
@@ -130,7 +134,7 @@ function peerClaims(r: TribunalReport): string[] {
     ])
     .concat(
       judge?.summary ?? "",
-      judge?.decisive_factors.map((f) => f.factor) ?? [],
+      judge?.decisive_factors.map((f) => f.why_it_stands) ?? [],
     )
     .filter((t) => PEER_CLAIM.test(t) && !ADMITS_GAP.test(t));
 }
@@ -248,12 +252,8 @@ function targetsTable(results: Result[]): string {
             (v) => v.missing_valuation?.length ?? 0,
           ],
           [
-            "Momentum-only decisive factors",
-            (v) => v.momentum_factors?.length ?? 0,
-          ],
-          [
-            "All decisive factors on one side",
-            (v) => (v.unbalanced_factors ? 1 : 0),
+            "Comparisons the wrong way round",
+            (v) => v.wrong_comparisons?.length ?? 0,
           ],
           [
             "Weak or one-sided conditions",
@@ -388,13 +388,16 @@ function sideBySide(results: Result[]): string {
         (v) => `bull ${v.scores.bull}, bear ${v.scores.bear}`,
       ),
       row("Summary", (v) => v.summary),
-      ...[0, 1, 2].map((i) =>
-        row(`Factor ${i + 1}`, (v) => {
-          const f = v.decisive_factors[i];
-          return f
-            ? `${f.factor} [${f.evidence.join(", ")}] (${f.favours}; rebuttal ${f.rebuttal_effect.replace("_", " ")}: ${f.why_it_stands})`
-            : "-";
-        }),
+      ...(["bull", "bear"] as const).map((side) =>
+        row(`${side} arguments, weighed`, (v) =>
+          v.decisive_factors
+            .filter((f) => f.favours === side)
+            .map(
+              (f) =>
+                `${f.weight}: ${f.factor} [${f.evidence.join(", ")}] (rebuttal ${f.rebuttal_effect.replace("_", " ")}: ${f.why_it_stands})`,
+            )
+            .join("<br>"),
+        ),
       ),
       row("Would change the view", (v) =>
         v.what_would_change_view
@@ -425,7 +428,7 @@ function render(results: Result[]): string {
     sideBySide(results),
     "## What verification caught",
     caught.join("\n") || "Nothing.",
-    "## Claims the qualifier and news checks caught",
+    "## Claims the qualifier, comparison and news checks caught",
     caughtTable(results),
     "## Full reports",
     ...reports.map(

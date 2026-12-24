@@ -5,7 +5,13 @@ import { buildDataPack, toPromptText, type DataPack } from "@/lib/data/pack";
 import { getAdminClient, type AdminClient } from "@/lib/db/server";
 import type { Database, Json } from "@/lib/db/types";
 import { PROMPT_VERSION, type AgentRole, type LLMRole } from "./config";
-import { JUDGE_VOTES, needsMoreVotes, publishVotes } from "./reasoning";
+import {
+  couldChange,
+  holdStance,
+  JUDGE_VOTES,
+  needsMoreVotes,
+  publishVotes,
+} from "./reasoning";
 import {
   checkNewsClaims,
   checkRebuttalDescriptions,
@@ -28,6 +34,7 @@ import {
   verdictInput,
   type Opening,
   type Rebuttal,
+  type Stance,
   type Verdict,
 } from "./schemas";
 import {
@@ -113,6 +120,8 @@ export type TribunalOptions = {
   force?: boolean;
   /** Always hold every vote, to measure how often they agree. */
   allVotes?: boolean;
+  /** A scheduled refresh: the published stance changes only on a clear ruling. */
+  steady?: boolean;
   onEvent?: (e: TribunalEvent) => void;
   /** Injected in tests. */
   db?: AdminClient;
@@ -154,6 +163,8 @@ type RunContext = {
   emit: (e: TribunalEvent) => void;
   report: TribunalReport;
   allVotes: boolean;
+  /** The published stance to keep unless this run is clear, on a scheduled refresh. */
+  previous: { stance: Stance; since: string } | null;
 };
 
 const problems = (v: Verification) =>
@@ -162,12 +173,11 @@ const problems = (v: Verification) =>
   v.qualifier_mismatches.length +
   v.uncompared_words.length +
   v.missing_valuation.length +
-  v.momentum_factors.length +
+  (v.wrong_comparisons?.length ?? 0) +
   v.weak_conditions.length +
   v.met_conditions.length +
   (v.dropped_conditions?.length ?? 0) +
   (v.one_sided_conditions ? 1 : 0) +
-  (v.unbalanced_factors ? 1 : 0) +
   unsupportedNews(v).length +
   misdescribedRebuttals(v).length +
   v.dropped_items;
@@ -209,10 +219,12 @@ async function withNewsCheck<T extends AgentOutput>(
   { output, result }: Verified<T>,
   onCall: (r: LLMResult<unknown>) => void,
 ): Promise<Verified<T>> {
+  // The Judge's items are the openings' arguments, which were checked there.
+  const own = "decisive_factors" in output ? [] : citedItems(output);
   const { checks, call } = await checkNewsClaims(
     ctx.report.pack,
     [
-      ...citedItems(output).map(({ item, where, text }) => ({
+      ...own.map(({ item, where, text }) => ({
         where,
         text,
         evidence: item.evidence,
@@ -234,15 +246,22 @@ async function withNewsCheck<T extends AgentOutput>(
 /** An answer as the model wrote it, without the fields code adds to a verdict. */
 function asWritten(o: AgentOutput): unknown {
   if (!("judge_stance" in o)) return o;
-  const { judge_stance, ...rest } = o;
-  // Code sets these; the model never wrote them.
-  delete (rest as Partial<Verdict>).confidence;
-  delete (rest as Partial<Verdict>).scores;
-  delete (rest as Partial<Verdict>).weight_stance;
-  return { ...rest, stance: judge_stance };
+  return {
+    stance: o.judge_stance,
+    summary: o.summary,
+    weights: o.decisive_factors.map((f) => ({
+      side: f.favours,
+      argument: f.argument,
+      rebuttal_effect: f.rebuttal_effect,
+      why_it_stands: f.why_it_stands,
+      weight: f.weight,
+    })),
+    what_would_change_view: o.what_would_change_view,
+    data_limitations: o.data_limitations,
+  };
 }
 
-/** Check that each "failed" or "weakened" factor describes the opposing rebuttal as it was. */
+/** Check that each "failed" or "weakened" weight describes the opposing rebuttal as it was. */
 async function withRebuttalCheck(
   ctx: RunContext,
   { output, result }: Verified<Verdict>,
@@ -252,11 +271,18 @@ async function withRebuttalCheck(
   const claims = output.decisive_factors.flatMap((f, i) => {
     if (f.rebuttal_effect === "not_answered") return [];
     const from = opponentOf(f.favours);
+    const said = rebuttals[from];
     return [
       {
         where: `decisive_factors[${i}]`,
         text: f.why_it_stands,
-        rebuttal: renderRebuttal(from, rebuttals[from]),
+        // Only what was said about this argument, and what was conceded.
+        rebuttal: renderRebuttal(from, {
+          ...said,
+          rebuttals: said.rebuttals.filter(
+            (b) => b.target_argument === f.argument,
+          ),
+        }),
       },
     ];
   });
@@ -433,20 +459,22 @@ async function debate(ctx: RunContext): Promise<ReportStatus> {
         renderRebuttal("bull", rebuttals.bull),
         renderRebuttal("bear", rebuttals.bear),
       ].join("\n\n"),
-      schema: verdictInput,
+      schema: verdictInput(opening, rebuttals),
       verify: (v) => verifyVerdict(pack, v),
       items: (v) => v.decisive_factors.length,
-      minItems: 3,
+      minItems: 1,
       extraCheck: (v, onCall) => withRebuttalCheck(ctx, v, rebuttals, onCall),
       afterRedo: (v) => dropInvalidConditions(pack, v),
     });
   const rulings = await Promise.allSettled([rule(1)]);
   const [first] = rulings;
-  // A clear first vote stands alone; a doubtful or failed one gets the rest.
+  // A clear first vote stands alone; a doubtful or failed one gets the rest,
+  // and so does one that would change the published stance.
   if (
     ctx.allVotes ||
     first!.status === "rejected" ||
-    needsMoreVotes(first!.value)
+    needsMoreVotes(first!.value) ||
+    (ctx.previous && couldChange(ctx.previous.stance, first!.value))
   ) {
     const more = Array.from({ length: JUDGE_VOTES - 1 }, (_, i) => rule(i + 2));
     rulings.push(...(await Promise.allSettled(more)));
@@ -470,7 +498,7 @@ async function debate(ctx: RunContext): Promise<ReportStatus> {
   });
   if (votes.length === 0) return "failed";
   const { verdict, chosen } = publishVotes(votes);
-  report.judge = verdict;
+  report.judge = ctx.previous ? holdStance(ctx.previous, verdict) : verdict;
   report.verification["judge.verdict"] = votes[chosen]!.checks;
   ctx.emit({ type: "verdict", verdict: report.judge });
 
@@ -516,6 +544,24 @@ async function findCached(db: AdminClient, pack: DataPack) {
     .maybeSingle();
   if (error) throw new Error(`db read reports: ${error.message}`);
   return data ? fromRow(data, pack) : null;
+}
+
+/** The published stance: the one in the newest report the site can show. */
+async function findPublished(db: AdminClient, ticker: string) {
+  const { data, error } = await db
+    .from("reports")
+    .select("created_at, judge")
+    .eq("ticker", ticker)
+    .in("status", ["completed", "completed_with_warnings"])
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(`db read published stance: ${error.message}`);
+  const judge = data?.judge as Verdict | null | undefined;
+  // Prompts before v8 stored another verdict format, which isn't shown.
+  if (!judge?.judge_stance) return null;
+  const since = judge.kept_stance?.since ?? data!.created_at;
+  return { stance: judge.stance, since };
 }
 
 async function insertRunning(db: AdminClient, pack: DataPack) {
@@ -590,8 +636,15 @@ export async function runTribunal(
     durationMs: 0,
     errors: [],
   };
-  const { allVotes = false } = options;
-  const ctx: RunContext = { llm, checker, emit, report, allVotes };
+  const { allVotes = false, steady = false } = options;
+  const ctx: RunContext = {
+    llm,
+    checker,
+    emit,
+    report,
+    allVotes,
+    previous: null,
+  };
 
   try {
     const cached = force ? null : await findCached(db, pack);
@@ -604,6 +657,7 @@ export async function runTribunal(
       });
       return cached;
     }
+    if (steady) ctx.previous = await findPublished(db, pack.ticker);
     report.id = await insertRunning(db, pack);
   } catch (e) {
     fail(ctx, e);

@@ -43,7 +43,8 @@ export const TEMPERATURE: Record<LLMRole, number> = {
 export const MAX_OUTPUT_TOKENS: Record<LLMRole, number> = {
   bull: 2_200,
   bear: 2_200,
-  judge: 2_600,
+  // One weight for each of 6 to 10 arguments.
+  judge: 3_000,
   // Room for the small Groq model, whose reasoning counts too.
   checker: 3_000,
 };
@@ -54,4 +55,4 @@ export const EXPECTED_OUTPUT_TOKENS = 1_000;
 export const CALL_TIMEOUT_MS = 60_000;
 
 /** Bump with every prompt change and record its effect in evals/CHANGELOG.md. */
-export const PROMPT_VERSION = "v9.2";
+export const PROMPT_VERSION = "v9.3";

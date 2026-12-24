@@ -36,13 +36,13 @@ export const MOMENTUM_FACTS = new Set([
 export const isMomentumOnly = (evidence: string[]) =>
   evidence.length > 0 && evidence.every((id) => MOMENTUM_FACTS.has(id));
 
-/** A decisive factor whose facts are all about price, whatever news it also cites. */
+/** An argument whose facts are all about price, whatever news it also cites: it gets no weight. */
 export function decidesOnMomentum(evidence: string[]): boolean {
   const facts = evidence.filter((id) => /^F\d/.test(id));
   return facts.length > 0 && isMomentumOnly(facts);
 }
 
-const MULTIPLES = ["F7", "F8"]; // P/E, P/B
+const MULTIPLES = ["F7", "F8", "F36"]; // P/E, P/B, earnings yield
 const RETURNS_AND_GROWTH = ["F11", "F12", "F17", "F18", "F34", "F35"];
 const BANK_FACTS = ["F27", "F28", "F29", "F30", "F31", "F32", "F33"];
 
@@ -212,12 +212,6 @@ export const isOneSided = (v: Pick<Verdict, "what_would_change_view">) =>
 export const STANCE_LEAD = 3;
 export const HIGH_CONFIDENCE_LEAD = 3;
 
-/** Opening arguments may be market context; decisive factors need one per side. */
-export const isUnbalanced = (v: Pick<Verdict, "decisive_factors">) =>
-  !(["bull", "bear"] as const).every((side) =>
-    v.decisive_factors.some((f) => f.favours === side),
-  );
-
 /** Strength an argument citing only price facts may have. */
 export const MARKET_CONTEXT_STRENGTH = 2;
 
@@ -319,6 +313,33 @@ export function publishVotes(votes: CastVote[]): {
   };
 }
 
+/** Would this ruling change the published stance, if it is clear enough to? */
+export const couldChange = (previous: Stance, v: Verdict) =>
+  v.stance !== previous && v.confidence !== "low";
+
+/**
+ * The verdict of a scheduled refresh. It changes the published stance only if
+ * its votes were unanimous and its confidence is medium or high. Otherwise the
+ * previous stance stays, at low confidence, with what this run gave beside it.
+ */
+export function holdStance(
+  previous: { stance: Stance; since: string },
+  v: Verdict,
+): Verdict {
+  if (v.stance === previous.stance) return v;
+  if (couldChange(previous.stance, v) && !v.borderline) return v;
+  return {
+    ...v,
+    stance: previous.stance,
+    confidence: "low",
+    kept_stance: {
+      lean: v.stance,
+      confidence: v.confidence,
+      since: previous.since,
+    },
+  };
+}
+
 /**
  * Apply today's stance, confidence and voting rules to a stored report's votes,
  * so a rule change needs no new model calls. Null for reports without votes.
@@ -339,5 +360,11 @@ export function republish(
     };
   });
   const { verdict, chosen } = publishVotes(votes);
-  return { verdict, checks: votes[chosen]!.checks };
+  const { stance, kept_stance } = stored;
+  return {
+    verdict: kept_stance
+      ? holdStance({ stance, since: kept_stance.since }, verdict)
+      : verdict,
+    checks: votes[chosen]!.checks,
+  };
 }

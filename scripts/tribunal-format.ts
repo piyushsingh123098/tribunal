@@ -85,6 +85,11 @@ function verdictLines(r: TribunalReport): string[] {
           `Votes: ${voteCount(v)}${v.borderline ? " (borderline)" : ""}. Weights per vote: ${v.judge_votes.map((x) => `${x.scores.bull}-${x.scores.bear}${x.published ? "*" : ""}`).join(", ")} (* reasoning shown)`,
         ]
       : []),
+    ...(v.kept_stance
+      ? [
+          `Stance kept from ${v.kept_stance.since.slice(0, 10)}: this run gave ${v.kept_stance.lean} (${v.kept_stance.confidence}), not clearly enough to change it.`,
+        ]
+      : []),
     ...(v.stance_before_close_score_rule
       ? [
           `Scores too close: recorded as Neutral, the Judge said ${v.stance_before_close_score_rule}.`,
@@ -93,10 +98,12 @@ function verdictLines(r: TribunalReport): string[] {
     "",
     wrap(v.summary),
     "",
-    "Decisive factors:",
+    v.decisive_factors[0]?.argument === undefined
+      ? "Decisive factors:"
+      : "Every argument, weighed:",
     ...v.decisive_factors.flatMap((f, i) => [
       wrap(
-        `${f.factor} [${f.evidence.join(", ")}] favours ${f.favours}${f.weight ? `, weight ${f.weight}` : ""}${flag(f.unverified)}`,
+        `${f.factor} [${f.evidence.join(", ")}] favours ${f.favours}${f.weight === undefined ? "" : `, weight ${f.weight}`}${flag(f.unverified)}`,
         `  ${i + 1}. `,
       ),
       // Reports saved before prompts v6 don't have these.
@@ -140,6 +147,9 @@ export function verificationLines(r: TribunalReport): string[] {
         ...(x.missing_valuation ?? []).map(
           (w) =>
             `no valuation ${w === "summary" ? "view in the summary" : "argument"}`,
+        ),
+        ...(x.wrong_comparisons ?? []).map(
+          (c) => `"${c.text}" in ${c.where}, but ${c.now}`,
         ),
         ...(x.momentum_factors ?? []).map(
           (w) => `${w} has no facts but price and momentum`,

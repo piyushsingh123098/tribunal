@@ -3,17 +3,27 @@
 One entry per prompt version: what changed, why, and what the eval showed.
 Numbers cover the five golden stocks.
 
-| | v1 | v2 | v3 |
-| --- | ---: | ---: | ---: |
-| Results file | `2026-12-21.md` | `2026-12-21-2.md` | `2026-12-21-3.md` |
-| Outputs that fit the schema | 25/25 | 25/25 | 25/25 |
-| Replies rejected and repaired | 3 | 0 | 0 |
-| Answers redone after verification | 4 | 0 | 2 |
-| Unverified numbers left | 0 | 0 | 0 |
-| Banned terms left | 0 | 0 | 0 |
-| Unsupported peer or sector claims (regex count) | 14 | 3 | 3 |
-| IEX F&O headline read as a business event | yes | yes | **yes** |
-| Tokens per report | 16,206 | 13,484 | 15,536 |
+|                                                 |              v1 |                v2 |                v3 |
+| ----------------------------------------------- | --------------: | ----------------: | ----------------: |
+| Results file                                    | `2026-12-21.md` | `2026-12-21-2.md` | `2026-12-21-3.md` |
+| Outputs that fit the schema                     |           25/25 |             25/25 |             25/25 |
+| Replies rejected and repaired                   |               3 |                 0 |                 0 |
+| Answers redone after verification               |               4 |                 0 |                 2 |
+| Unverified numbers left                         |               0 |                 0 |                 0 |
+| Banned terms left                               |               0 |                 0 |                 0 |
+| Unsupported peer or sector claims (regex count) |              14 |                 3 |                 3 |
+| IEX F&O headline read as a business event       |             yes |               yes |           **yes** |
+| Tokens per report                               |          16,206 |            13,484 |            15,536 |
+
+## v9.3: every argument weighed, comparison check, steady refreshes (branch `engine-v1.1`)
+
+The last engine change. Eval and IEX stability on Groq: planned for 2026-12-25, results to be added here.
+
+- **Why**: v9.2 on 2026-12-24, 3 runs each on the same data. ITC on Gemini: Neutral 3 of 3, all 9 votes Neutral (`stability-2026-12-24.md`). IEX on Groq: Favourable, Neutral, Favourable (`stability-2026-12-24-2.md`); runs 2 and 3 were each unanimous. The Judge picked 3 factors, so 2 bull and 1 bear gave Favourable and the reverse Neutral. 46,000 Groq tokens per report with all votes.
+- **Judge**: gives every argument of both sides a weight from 0 to 3 and says what the rebuttal did to it. Code sums them. The lead of 3 and the voting rules are unchanged. Price-only arguments get no weight.
+- **Comparison check**: the direction of "A exceeds B" between two pack metrics is checked against today's values: one redo, then flagged. IEX run 3 argued that its "earnings yield far exceeds return on capital" (5.5% against 45.7%) and passed every check. New fact F36, earnings yield (1/P/E).
+- **Replay of the comparison check** on the 92 stored reports, 2,494 texts, no model calls: catches that claim and raised one false alarm ("organic loan growth"), since fixed.
+- **Scheduled refreshes** keep the published stance unless the new votes are unanimous and confidence is medium or high (`kept_stance`).
 
 ## v9.2, stance rules updated: split votes, adaptive voting (branch `engine-v1.1`)
 
@@ -192,16 +202,16 @@ The one-go run on gpt-oss-120b; the news check ran on Gemini.
 
 The other Phase 2.1 runs were all on Gemini only, because Groq's daily tokens were used up. Gemini runs are not comparable with the Groq runs above. One run each, so small differences are noise.
 
-| | v4 baseline | v4 + qualifiers | v5 + news check | v6 + Judge | v7 news check fixed |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Results file | `2026-12-21-4.md` | `2026-12-21-5.md` | `2026-12-21-6.md` | `2026-12-22.md` | `2026-12-22-2.md` |
-| Outputs that fit the schema | 25/25 | 25/25 | 25/25 | 25/25 | 25/25 |
-| Unverified numbers left, per report | 0.0 | 0.0 | 0.0 | 0.2 | 0.2 |
-| Wrong qualifiers caught | - | 0 | 0 | 0 | 0 |
-| News claims checked | - | - | 43 | 40 | 39 |
-| Not supported / partly | - | - | 5 / 5 | 8 / 5 | 2 / 2 |
-| News check tokens per report | - | - | 4,991 | 4,928 | 4,960 |
-| Tokens per report | 16,710 | 17,289 | 23,732 | 24,017 | 21,842 |
+|                                     |       v4 baseline |   v4 + qualifiers |   v5 + news check |      v6 + Judge | v7 news check fixed |
+| ----------------------------------- | ----------------: | ----------------: | ----------------: | --------------: | ------------------: |
+| Results file                        | `2026-12-21-4.md` | `2026-12-21-5.md` | `2026-12-21-6.md` | `2026-12-22.md` |   `2026-12-22-2.md` |
+| Outputs that fit the schema         |             25/25 |             25/25 |             25/25 |           25/25 |               25/25 |
+| Unverified numbers left, per report |               0.0 |               0.0 |               0.0 |             0.2 |                 0.2 |
+| Wrong qualifiers caught             |                 - |                 0 |                 0 |               0 |                   0 |
+| News claims checked                 |                 - |                 - |                43 |              40 |                  39 |
+| Not supported / partly              |                 - |                 - |             5 / 5 |           8 / 5 |               2 / 2 |
+| News check tokens per report        |                 - |                 - |             4,991 |           4,928 |               4,960 |
+| Tokens per report                   |            16,710 |            17,289 |            23,732 |          24,017 |              21,842 |
 
 ### v7 (2026-12-22): news check fixes
 

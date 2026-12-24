@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildDataPack } from "@/lib/data/pack";
 import type { AdminClient } from "@/lib/db/server";
-import { opening, rebuttal, testPack, verdict } from "./__fixtures__";
+import { opening, rebuttal, ruling, testPack, verdict } from "./__fixtures__";
 import { LLMUnavailableError } from "./errors";
 import type { CallLLM, LLMCall } from "./llm";
-import type { Stance } from "./schemas";
+import { verdictInput, type Stance } from "./schemas";
 import {
   runTribunal,
   type TribunalEvent,
@@ -31,7 +31,11 @@ function fakeDb(rows: Row[] = [], broken = false) {
       return key ? (v as Record<string, unknown> | null)?.[key] : v;
     };
     const match = () =>
-      rows.filter((r) => filters.every(([k, v]) => field(r, k) === v));
+      rows.filter((r) =>
+        filters.every(([k, v]) =>
+          Array.isArray(v) ? v.includes(field(r, k)) : field(r, k) === v,
+        ),
+      );
     const error = broken ? { message: "db down" } : null;
     const q = {
       select: () => q,
@@ -41,6 +45,7 @@ function fakeDb(rows: Row[] = [], broken = false) {
         filters.push([k, v]);
         return q;
       },
+      in: (k: string, v: unknown[]) => q.eq(k, v),
       insert: (row: Row) => {
         if (!broken) rows.push({ id: `r${rows.length + 1}`, ...row });
         return q;
@@ -76,8 +81,7 @@ function fakeLLM(overrides: Partial<Record<Kind, unknown[]>> = {}) {
     const queue = overrides[kind];
     const fallback =
       kind === "judge"
-        ? // As the model writes it: its own stance; code adds the rest.
-          { ...verdict(), stance: verdict().judge_stance }
+        ? ruling()
         : kind.endsWith("rebuttal")
           ? rebuttal()
           : opening();
@@ -165,11 +169,25 @@ describe("runTribunal", () => {
       },
       model_info: { models: ["fake/m", "fake/small"] },
     });
-    // 4 debate calls and 3 votes, a news check for each side's two rounds (they
-    // cite N2), and a check on how each vote describes the rebuttals.
+    // 4 debate calls and 3 votes, a news check for each side's two rounds and
+    // each vote's summary (they cite N2), and a check on how each vote
+    // describes the rebuttals.
     expect(r.usage.filter((u) => u.agent !== "checker")).toHaveLength(7);
-    expect(r.usage.filter((u) => u.agent === "checker")).toHaveLength(7);
-    expect(rows[0]!.usage).toHaveLength(14);
+    expect(r.usage.filter((u) => u.agent === "checker")).toHaveLength(10);
+    expect(rows[0]!.usage).toHaveLength(17);
+    // Each weight is joined to its argument. Argument 1 had no rebuttal, so
+    // "failed" is corrected.
+    expect(r.judge!.scores).toEqual({ bull: 4, bear: 2 });
+    expect(r.judge!.decisive_factors).toHaveLength(6);
+    expect(r.judge!.decisive_factors[1]).toEqual({
+      factor: opening().arguments[1]!.point,
+      evidence: ["F15"],
+      favours: "bull",
+      argument: 1,
+      rebuttal_effect: "not_answered",
+      why_it_stands: "The rebuttal cited no evidence against it.",
+      weight: 1,
+    });
     expect(r.judge!.judge_votes).toHaveLength(3);
     expect(Object.keys(r.verification)).toContain("judge.verdict");
     expect(Object.keys(r.verification).join()).not.toContain("vote");
@@ -188,7 +206,10 @@ describe("runTribunal", () => {
     await run({ db, llm });
     const again = await run({ db, llm });
     expect(again).toMatchObject({ cached: true, id: "r1" });
-    expect(again.judge).toMatchObject(verdict());
+    expect(again.judge).toMatchObject({
+      stance: "Neutral",
+      summary: verdict().summary,
+    });
     expect(calls).toHaveLength(7);
 
     await run({ db, llm, force: true });
@@ -337,31 +358,58 @@ describe("runTribunal", () => {
     expect(judge).toHaveLength(6); // each of the 3 votes is redone
     const redo = judge.at(-1)!.user;
     expect(redo).toContain(
-      "decisive_factors[1]: why_it_stands misdescribes the rebuttal",
+      "weights[3]: why_it_stands misdescribes the rebuttal",
     );
     // The redo still sees the Judge's own stance, not the one code set.
     expect(redo).toContain('"stance":"Neutral"');
+    expect(redo).toContain('"side":"bear","argument":0');
     expect(redo).not.toContain('"judge_stance"');
+    expect(redo).not.toContain('"decisive_factors"');
     const v = r.verification["judge.verdict"]!;
     expect(v.rebuttal_checks.map((c) => c.where)).toEqual([
       "decisive_factors[0]",
-      "decisive_factors[1]",
+      "decisive_factors[2]",
+      "decisive_factors[3]",
+      "decisive_factors[5]",
     ]);
-    expect(r.judge!.decisive_factors[1]!.unverified).toBe(true);
+    expect(r.judge!.decisive_factors[3]!.unverified).toBe(true);
   });
 
-  /** As the model writes it: its own stance and the factor weights. */
-  const ruling = (stance: Stance, bull: 1 | 2 | 3, bear: 1 | 2 | 3) => {
-    const v = verdict();
-    v.decisive_factors[0]!.weight = bull;
-    v.decisive_factors[1]!.weight = bear;
-    return { ...v, stance };
-  };
+  it("asks again when the Judge leaves an argument out or weighs one twice", () => {
+    const schema = verdictInput(
+      { bull: opening(), bear: opening() },
+      { bull: rebuttal(), bear: rebuttal() },
+    );
+    const message = (weights: unknown[]) =>
+      schema.safeParse({ ...ruling(), weights }).error?.issues[0]?.message;
+    const { weights } = ruling();
+    expect(message(weights)).toBeUndefined();
+    expect(message(weights.slice(0, 5))).toContain("missing: bear 2");
+    expect(message([...weights, weights[0]])).toContain("given twice: bull 0");
+    expect(message([...weights, { ...weights[0], argument: 7 }])).toContain(
+      "not an argument: bull 7",
+    );
+  });
+
+  it("carries an argument's failed check over to its weight", async () => {
+    const { db } = fakeDb();
+    const { llm } = fakeLLM();
+    const checker = fakeChecker(/Volumes rose/, "partly");
+    const r = await run({ db, llm, checker });
+    expect(r.judge!.decisive_factors.map((f) => !!f.unverified)).toEqual([
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+    ]);
+  });
 
   it("publishes the majority of three votes on one debate", async () => {
     const { db } = fakeDb();
     const { llm, calls } = fakeLLM({
-      judge: [ruling("Neutral", 3, 2), ruling("Neutral", 3, 3)],
+      judge: [ruling("Neutral", [3, 1, 0]), ruling("Neutral", [2, 0, 0])],
     });
     const r = await run({ db, llm });
     expect(calls.filter((c) => c.kind !== "judge")).toHaveLength(4);
@@ -373,14 +421,7 @@ describe("runTribunal", () => {
 
   it("asks for no more votes when the first has a clear lead", async () => {
     const { db } = fakeDb();
-    // Two factors for the Bull and one for the Bear: 6 to 1.
-    const clear = ruling("Favourable", 3, 1);
-    const [bull, bear, third] = clear.decisive_factors;
-    clear.decisive_factors = [
-      bull!,
-      bear!,
-      { ...third!, favours: "bull", weight: 3, evidence: bull!.evidence },
-    ];
+    const clear = ruling("Favourable", [3, 3, 0], [1, 0, 0]);
     const { llm, calls } = fakeLLM({ judge: [clear] });
     const r = await run({ db, llm });
     expect(calls.filter((c) => c.kind === "judge")).toHaveLength(1);
@@ -394,7 +435,9 @@ describe("runTribunal", () => {
 
   it("stops after a level first vote, unless every vote is asked for", async () => {
     const votes = async (options: TribunalOptions) => {
-      const { llm } = fakeLLM({ judge: [ruling("Neutral", 3, 3)] });
+      const { llm } = fakeLLM({
+        judge: [ruling("Neutral", [2, 1, 0], [3, 0, 0])],
+      });
       const r = await run({ db: fakeDb().db, llm, ...options });
       return r.judge!.judge_votes!.length;
     };
@@ -414,7 +457,7 @@ describe("runTribunal", () => {
   it("offers a list on the redo and drops a condition that still fails", async () => {
     const { db } = fakeDb();
     const bad = {
-      ...verdict(),
+      ...ruling(),
       what_would_change_view: [
         ...verdict().what_would_change_view,
         { condition: "ROE [F11] falls below 12%", towards: "Cautious" },
@@ -432,6 +475,83 @@ describe("runTribunal", () => {
       unverified_numbers: [],
       weak_conditions: [],
       warnings: true,
+    });
+  });
+
+  describe("on a scheduled refresh", () => {
+    /** Published before: this stance. Then a refresh whose votes are these. */
+    const refresh = async (
+      stance: Stance,
+      judge: ReturnType<typeof ruling>[],
+      options: TribunalOptions = { steady: true },
+    ) => {
+      vi.mocked(buildDataPack).mockResolvedValue({
+        ...testPack,
+        notes: [],
+        missing: [],
+      });
+      const { db } = fakeDb([
+        {
+          id: "old",
+          ticker: "TEST.NS",
+          status: "completed",
+          created_at: "2026-12-20T10:00:00Z",
+          judge: { ...verdict(), stance },
+        },
+      ]);
+      const { llm, calls } = fakeLLM({ judge });
+      const r = await run({ db, llm, ...options });
+      const votes = calls.filter((c) => c.kind === "judge").length;
+      return { judge: r.judge!, votes };
+    };
+    const favourable = ruling("Favourable", [3, 3, 1], [1, 0, 0]);
+    const neutral = ruling("Neutral", [3, 1, 0], [2, 0, 0]);
+
+    it("changes the stance when all votes agree, and holds them all to find out", async () => {
+      const { judge, votes } = await refresh("Neutral", [
+        favourable,
+        favourable,
+        favourable,
+      ]);
+      expect(votes).toBe(3); // a lead of 6 would stand alone otherwise
+      expect(judge.stance).toBe("Favourable");
+      expect(judge.kept_stance).toBeUndefined();
+    });
+
+    it("keeps the old stance after a split vote, and records what the run gave", async () => {
+      const { judge } = await refresh("Neutral", [
+        favourable,
+        neutral,
+        favourable,
+      ]);
+      expect(judge).toMatchObject({
+        stance: "Neutral",
+        confidence: "low",
+        borderline: true,
+        kept_stance: {
+          lean: "Favourable",
+          confidence: "medium",
+          since: "2026-12-20T10:00:00Z",
+        },
+      });
+    });
+
+    it("keeps the old stance when the run's confidence is low", async () => {
+      const level = ruling("Neutral", [3, 0, 0], [3, 0, 0]);
+      const { judge, votes } = await refresh("Favourable", [level]);
+      expect(votes).toBe(1); // more votes can't be worth it
+      expect(judge.stance).toBe("Favourable");
+      expect(judge.kept_stance).toMatchObject({
+        lean: "Neutral",
+        confidence: "low",
+      });
+    });
+
+    it("leaves other runs alone", async () => {
+      const votes = [favourable, neutral, favourable];
+      const { judge } = await refresh("Neutral", votes, {});
+      expect(judge.stance).toBe("Favourable");
+      expect(judge.kept_stance).toBeUndefined();
     });
   });
 });
