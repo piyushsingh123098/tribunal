@@ -1,4 +1,4 @@
-# Engine v1.1 (branch `engine-v1.1`, not tagged)
+# Engine v1.1 (tag `engine-v1.1`)
 
 Version v9.3, the last change to the engine. The earlier frozen release is tag `engine-v1` (v9); its notes are in this file at that tag. Changing a prompt or a check after this needs a new version, a full `pnpm eval --provider groq` and a CHANGELOG entry.
 
@@ -41,7 +41,7 @@ Every step is checked. A failed check gets that agent one redo; the better of th
 
 ## Cost per report
 
-For `engine-v1`, from its freeze run on Groq (`evals/results/2026-12-22-8.md`), five golden stocks. Voting adds up to two more Judge runs, each with its own checks; the Groq cost of v9.2 isn't measured yet. One ITC run on Gemini took 74,309 tokens (v9: 39,207 per report).
+For `engine-v1`, from its freeze run on Groq (`evals/results/2026-12-22-8.md`), five golden stocks. Voting adds up to two more Judge runs, each with its own checks; on v9.3 an IEX report with all 3 votes took 72,220 tokens, about 45,500 of them on Groq gpt-oss-120b (`stability-2026-12-25.md`). One ITC run on v9.2 on Gemini took 74,309 tokens (v9: 39,207 per report).
 
 |                                             |                Per report |
 | ------------------------------------------- | ------------------------: |
@@ -60,7 +60,7 @@ Redos drive the spread: IEX and INFY needed 2-3, DMART 4. On Gemini for the deba
 - **Rebuttals aren't checked for momentum**: a side can still answer a business argument with price moves; only openings and decisive factors are covered.
 - **"Partly" news claims** are flagged, not redone.
 - **Invented thresholds** in "what would change the view" ("ROE rises above 20%") sometimes survive the redo and are flagged unverified (1 in the freeze run).
-- **Stances vary between runs.** On v9.2, three IEX runs on the same data gave Favourable, Neutral, Favourable (`stability-2026-12-24-2.md`): the Judge picked 3 factors, and 2 to 1 either way decided the stance. v9.3 is meant to fix that; its own stability result is in the changelog. Earlier, two Groq runs a day apart, with the same business figures, gave different stances for 4 of 5 stocks (`2026-12-22-8.md`, `2026-12-23.md`). Voting evens out the Judge, not the debate: Bull and Bear argue once.
+- **Stances vary between runs.** On v9.2, three IEX runs on the same data gave Favourable, Neutral, Favourable (`stability-2026-12-24-2.md`): the Judge picked 3 factors, and 2 to 1 either way decided the stance. On v9.3, with every argument weighed, three IEX runs gave Favourable each time (`stability-2026-12-25.md`), but two of them on a 2 to 1 vote, so a flip is still possible. Only IEX was repeated on v9.3. Earlier, two Groq runs a day apart, with the same business figures, gave different stances for 4 of 5 stocks (`2026-12-22-8.md`, `2026-12-23.md`). Voting evens out the Judge, not the debate: Bull and Bear argue once.
 - **Adaptive voting saves votes on level cases only.** 4 of the 18 votes in the v9 to v9.2 runs had a lead of 0 or 1; none had more than 3. A level first vote is published as Neutral even if two more votes might have leaned the same way.
 - **More arguments, more weight.** A side may bring 3 to 5 arguments and the weights are summed, so 5 modest points can outweigh 3 strong ones. The Judge is told to give repeats 0, but code doesn't check it.
 - **A kept stance can lag.** A lead of 0 or 1 is always low confidence, so a scheduled refresh never moves a stock to Neutral on a level case, only on a lead of 2 or when the Judge and the weights disagree.
