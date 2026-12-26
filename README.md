@@ -19,18 +19,18 @@
 ## Architecture
 
 ```mermaid
-flowchart LR
-  Y[Yahoo Finance] --> I
-  G[Google News] --> I
-  B[Bank filings] --> DB
-  I[Evening ingest<br/>GitHub Actions] --> DB[(Supabase<br/>Postgres)]
-  DB --> P[Numbered<br/>data pack]
-  subgraph T [Trial: GitHub Actions]
-    P --> O[Bull and Bear<br/>openings] --> R[Rebuttals] --> J[Judge weighs<br/>every argument] --> C[Code sets<br/>the verdict]
+flowchart TD
+  src["Yahoo Finance, Google News"] --> ingest["Evening ingest (GitHub Actions)"]
+  bank["Bank filings, entered by hand"] --> db
+  ingest --> db[("Supabase Postgres")]
+  db -->|"numbered data pack"| debate
+  subgraph trial ["One trial (GitHub Actions)"]
+    debate["Bull and Bear: openings, then rebuttals"] --> judge["Judge weighs every argument"]
+    judge --> code["Code sets the verdict"]
   end
-  T -- report and live events --> DB
-  DB -- pages, Realtime --> W[Next.js<br/>on Vercel]
-  W -- Convene the tribunal --> T
+  code -->|"report and live events"| db
+  db -->|"pages and Realtime"| web["Next.js on Vercel"]
+  web -->|"Convene the tribunal"| debate
 ```
 
 Trials run in GitHub Actions because they can take longer than Vercel's free 300 seconds ([decision record](docs/adr/001-live-runs.md)). The models are Groq's gpt-oss-120b first and Gemini as the fallback.
