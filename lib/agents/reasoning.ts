@@ -317,17 +317,19 @@ export function publishVotes(votes: CastVote[]): {
 export const couldChange = (previous: Stance, v: Verdict) =>
   v.stance !== previous && v.confidence !== "low";
 
+/** The stance on the page, and since when. `lean`: what the last refresh gave instead. */
+export type Published = { stance: Stance; since: string; lean?: Stance };
+
 /**
- * The verdict of a scheduled refresh. It changes the published stance only if
- * its votes were unanimous and its confidence is medium or high. Otherwise the
- * previous stance stays, at low confidence, with what this run gave beside it.
+ * The verdict of a scheduled refresh. It changes the published stance if its
+ * votes were unanimous and its confidence is medium or high, or if the refresh
+ * before it leaned to the same new stance. Otherwise the previous stance stays,
+ * at low confidence, with what this run gave beside it.
  */
-export function holdStance(
-  previous: { stance: Stance; since: string },
-  v: Verdict,
-): Verdict {
+export function holdStance(previous: Published, v: Verdict): Verdict {
   if (v.stance === previous.stance) return v;
   if (couldChange(previous.stance, v) && !v.borderline) return v;
+  if (v.stance === previous.lean) return v;
   return {
     ...v,
     stance: previous.stance,

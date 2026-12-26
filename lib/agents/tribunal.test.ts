@@ -4,7 +4,7 @@ import type { AdminClient } from "@/lib/db/server";
 import { opening, rebuttal, ruling, testPack, verdict } from "./__fixtures__";
 import { LLMUnavailableError } from "./errors";
 import type { CallLLM, LLMCall } from "./llm";
-import { verdictInput, type Stance } from "./schemas";
+import { verdictInput, type Stance, type Verdict } from "./schemas";
 import {
   runTribunal,
   type TribunalEvent,
@@ -483,7 +483,10 @@ describe("runTribunal", () => {
     const refresh = async (
       stance: Stance,
       judge: ReturnType<typeof ruling>[],
-      options: TribunalOptions = { steady: true },
+      {
+        kept,
+        ...options
+      }: TribunalOptions & { kept?: Verdict["kept_stance"] } = {},
     ) => {
       vi.mocked(buildDataPack).mockResolvedValue({
         ...testPack,
@@ -496,11 +499,11 @@ describe("runTribunal", () => {
           ticker: "TEST.NS",
           status: "completed",
           created_at: "2026-12-20T10:00:00Z",
-          judge: { ...verdict(), stance },
+          judge: { ...verdict(), stance, kept_stance: kept },
         },
       ]);
       const { llm, calls } = fakeLLM({ judge });
-      const r = await run({ db, llm, ...options });
+      const r = await run({ db, llm, steady: true, ...options });
       const votes = calls.filter((c) => c.kind === "judge").length;
       return { judge: r.judge!, votes };
     };
@@ -547,9 +550,49 @@ describe("runTribunal", () => {
       });
     });
 
+    describe("after a refresh that already leaned away", () => {
+      const level = ruling("Neutral", [3, 0, 0], [3, 0, 0]);
+      const kept = (lean: Stance) => ({
+        lean,
+        confidence: "low" as const,
+        since: "2026-12-13T10:00:00Z",
+      });
+
+      it("moves to Neutral on the second level case in a row", async () => {
+        const { judge } = await refresh("Favourable", [level], {
+          kept: kept("Neutral"),
+        });
+        expect(judge).toMatchObject({ stance: "Neutral", confidence: "low" });
+        expect(judge.kept_stance).toBeUndefined();
+      });
+
+      it("changes the stance on the second split vote the same way", async () => {
+        const { judge } = await refresh(
+          "Neutral",
+          [favourable, neutral, favourable],
+          { kept: kept("Favourable") },
+        );
+        expect(judge).toMatchObject({ stance: "Favourable", borderline: true });
+        expect(judge.kept_stance).toBeUndefined();
+      });
+
+      it("keeps the stance when the two lean different ways", async () => {
+        const { judge } = await refresh("Favourable", [level], {
+          kept: kept("Cautious"),
+        });
+        expect(judge.stance).toBe("Favourable");
+        // The next refresh is compared with this one's lean, and the
+        // stance is still as old as it was.
+        expect(judge.kept_stance).toMatchObject({
+          lean: "Neutral",
+          since: "2026-12-13T10:00:00Z",
+        });
+      });
+    });
+
     it("leaves other runs alone", async () => {
       const votes = [favourable, neutral, favourable];
-      const { judge } = await refresh("Neutral", votes, {});
+      const { judge } = await refresh("Neutral", votes, { steady: false });
       expect(judge.stance).toBe("Favourable");
       expect(judge.kept_stance).toBeUndefined();
     });

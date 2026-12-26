@@ -11,6 +11,7 @@ import {
   JUDGE_VOTES,
   needsMoreVotes,
   publishVotes,
+  type Published,
 } from "./reasoning";
 import {
   checkNewsClaims,
@@ -34,7 +35,6 @@ import {
   verdictInput,
   type Opening,
   type Rebuttal,
-  type Stance,
   type Verdict,
 } from "./schemas";
 import {
@@ -164,7 +164,7 @@ type RunContext = {
   report: TribunalReport;
   allVotes: boolean;
   /** The published stance to keep unless this run is clear, on a scheduled refresh. */
-  previous: { stance: Stance; since: string } | null;
+  previous: Published | null;
 };
 
 const problems = (v: Verification) =>
@@ -547,7 +547,10 @@ async function findCached(db: AdminClient, pack: DataPack) {
 }
 
 /** The published stance: the one in the newest report the site can show. */
-async function findPublished(db: AdminClient, ticker: string) {
+async function findPublished(
+  db: AdminClient,
+  ticker: string,
+): Promise<Published | null> {
   const { data, error } = await db
     .from("reports")
     .select("created_at, judge")
@@ -560,8 +563,12 @@ async function findPublished(db: AdminClient, ticker: string) {
   const judge = data?.judge as Verdict | null | undefined;
   // Prompts before v8 stored another verdict format, which isn't shown.
   if (!judge?.judge_stance) return null;
-  const since = judge.kept_stance?.since ?? data!.created_at;
-  return { stance: judge.stance, since };
+  const kept = judge.kept_stance;
+  return {
+    stance: judge.stance,
+    since: kept?.since ?? data!.created_at,
+    lean: kept?.lean,
+  };
 }
 
 async function insertRunning(db: AdminClient, pack: DataPack) {

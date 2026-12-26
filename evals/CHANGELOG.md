@@ -23,7 +23,7 @@ The last engine change. IEX stability and the eval ran on 2026-12-25; results be
 - **Judge**: gives every argument of both sides a weight from 0 to 3 and says what the rebuttal did to it. Code sums them. The lead of 3 and the voting rules are unchanged. Price-only arguments get no weight.
 - **Comparison check**: the direction of "A exceeds B" between two pack metrics is checked against today's values: one redo, then flagged. IEX run 3 argued that its "earnings yield far exceeds return on capital" (5.5% against 45.7%) and passed every check. New fact F36, earnings yield (1/P/E).
 - **Replay of the comparison check** on the 92 stored reports, 2,494 texts, no model calls: catches that claim and raised one false alarm ("organic loan growth"), since fixed.
-- **Scheduled refreshes** keep the published stance unless the new votes are unanimous and confidence is medium or high (`kept_stance`).
+- **Scheduled refreshes** keep the published stance unless the new votes are unanimous and confidence is medium or high (`kept_stance`). Changed on 2026-12-26 (tag `engine-v1.1.1`): two refreshes in a row that lean to the same new stance change it too. No prompt changed, and evals and stability runs don't use this rule, so their results stand.
 
 ### v9.3 IEX stability on Groq (2026-12-25, `stability-2026-12-25.md`)
 
