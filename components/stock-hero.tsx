@@ -65,7 +65,7 @@ export function StockHero({
           <p className="mt-6 max-w-md text-body md:text-lead">
             {stance ? (
               <>
-                A Bull and a Bear argued over this stock using data from {asOf}.
+                A Bull and a Bear argued over this stock using data from {asOf}.{" "}
                 {lean ? (
                   <>
                     The Judge leaned {lean}, not clearly enough to change the
