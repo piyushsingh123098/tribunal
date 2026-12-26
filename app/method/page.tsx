@@ -297,7 +297,7 @@ export default function MethodPage() {
                 tokens.
               </p>
               <a
-                href={`https://github.com/piyushsingh123098/tribunal/blob/engine-v1.1/evals/results/${evalRun.file}`}
+                href={`https://github.com/piyushsingh123098/tribunal/blob/main/evals/results/${evalRun.file}`}
                 className="mt-4 inline-block py-1 text-small underline decoration-fg/40 underline-offset-4 hover:decoration-fg"
               >
                 Read the full results on GitHub
