@@ -96,6 +96,8 @@ type FactDef = {
 } & (
   | { from: "snapshot"; field: SnapshotMetricField; asOf?: "fiscal_year" }
   | { from: "bank"; field: BankMetricField }
+  // Worked out from another metric; left out, not "missing", when it can't be.
+  | { from: "derived"; derive: (s: PackSnapshot) => number | null }
 );
 
 const prevFy = (fy: string) =>
@@ -179,6 +181,16 @@ export const FACT_DEFS: readonly FactDef[] = [
     unit: "x",
     format: "x1",
     source: "yahoo",
+    group: "Valuation",
+  },
+  {
+    id: "F36",
+    from: "derived",
+    derive: ({ pe }) => (pe !== null && pe > 0 ? 1 / pe : null),
+    label: "Earnings yield (1/P/E)",
+    unit: "%",
+    format: "pct",
+    source: "computed",
     group: "Valuation",
   },
   {
@@ -600,6 +612,19 @@ export function classifyFacts(
   const ctx: LabelCtx = { fiscalYear: snapshot.fiscal_year, bank };
   return FACT_DEFS.map((def): ClassifiedFact => {
     const label = typeof def.label === "function" ? def.label(ctx) : def.label;
+    if (def.from === "derived") {
+      const value = def.derive(snapshot);
+      if (value === null) return { def, label, status: "not_applicable" };
+      const { id, unit, source, format } = def;
+      const display = formatValue(value, format);
+      const asOf = snapshot.as_of;
+      return {
+        def,
+        label,
+        status: "present",
+        fact: { id, label, value, unit, display, source, asOf },
+      };
+    }
     const notApplicable =
       def.from === "bank"
         ? !stock.is_financial

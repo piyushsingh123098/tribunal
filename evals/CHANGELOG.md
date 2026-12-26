@@ -3,17 +3,69 @@
 One entry per prompt version: what changed, why, and what the eval showed.
 Numbers cover the five golden stocks.
 
-| | v1 | v2 | v3 |
-| --- | ---: | ---: | ---: |
-| Results file | `2026-12-21.md` | `2026-12-21-2.md` | `2026-12-21-3.md` |
-| Outputs that fit the schema | 25/25 | 25/25 | 25/25 |
-| Replies rejected and repaired | 3 | 0 | 0 |
-| Answers redone after verification | 4 | 0 | 2 |
-| Unverified numbers left | 0 | 0 | 0 |
-| Banned terms left | 0 | 0 | 0 |
-| Unsupported peer or sector claims (regex count) | 14 | 3 | 3 |
-| IEX F&O headline read as a business event | yes | yes | **yes** |
-| Tokens per report | 16,206 | 13,484 | 15,536 |
+|                                                 |              v1 |                v2 |                v3 |
+| ----------------------------------------------- | --------------: | ----------------: | ----------------: |
+| Results file                                    | `2026-12-21.md` | `2026-12-21-2.md` | `2026-12-21-3.md` |
+| Outputs that fit the schema                     |           25/25 |             25/25 |             25/25 |
+| Replies rejected and repaired                   |               3 |                 0 |                 0 |
+| Answers redone after verification               |               4 |                 0 |                 2 |
+| Unverified numbers left                         |               0 |                 0 |                 0 |
+| Banned terms left                               |               0 |                 0 |                 0 |
+| Unsupported peer or sector claims (regex count) |              14 |                 3 |                 3 |
+| IEX F&O headline read as a business event       |             yes |               yes |           **yes** |
+| Tokens per report                               |          16,206 |            13,484 |            15,536 |
+
+## v9.3: every argument weighed, comparison check, steady refreshes (branch `engine-v1.1`)
+
+The last engine change. IEX stability and the eval ran on 2026-12-25; results below.
+
+- **Why**: v9.2 on 2026-12-24, 3 runs each on the same data. ITC on Gemini: Neutral 3 of 3, all 9 votes Neutral (`stability-2026-12-24.md`). IEX on Groq: Favourable, Neutral, Favourable (`stability-2026-12-24-2.md`); runs 2 and 3 were each unanimous. The Judge picked 3 factors, so 2 bull and 1 bear gave Favourable and the reverse Neutral. 46,000 Groq tokens per report with all votes.
+- **Judge**: gives every argument of both sides a weight from 0 to 3 and says what the rebuttal did to it. Code sums them. The lead of 3 and the voting rules are unchanged. Price-only arguments get no weight.
+- **Comparison check**: the direction of "A exceeds B" between two pack metrics is checked against today's values: one redo, then flagged. IEX run 3 argued that its "earnings yield far exceeds return on capital" (5.5% against 45.7%) and passed every check. New fact F36, earnings yield (1/P/E).
+- **Replay of the comparison check** on the 92 stored reports, 2,494 texts, no model calls: catches that claim and raised one false alarm ("organic loan growth"), since fixed.
+- **Scheduled refreshes** keep the published stance unless the new votes are unanimous and confidence is medium or high (`kept_stance`). Changed on 2026-12-26 (tag `engine-v1.1.1`): two refreshes in a row that lean to the same new stance change it too. No prompt changed, and evals and stability runs don't use this rule, so their results stand.
+
+### v9.3 IEX stability on Groq (2026-12-25, `stability-2026-12-25.md`)
+
+| Run | Stance     | Votes                   | Weights of the published vote | Confidence | Borderline | Tokens |
+| --: | ---------- | ----------------------- | ----------------------------- | ---------- | ---------- | -----: |
+|   1 | Favourable | Favourable 3            | bull 11, bear 7               | high       | no         | 73,039 |
+|   2 | Favourable | Favourable 2, Neutral 1 | bull 11, bear 4               | medium     | yes        | 62,618 |
+|   3 | Favourable | Favourable 2, Neutral 1 | bull 13, bear 9               | medium     | yes        | 81,002 |
+
+- **The published stance held**: Favourable 3 of 3 (v9.2: Favourable, Neutral, Favourable). The Judge's own stance agreed each time.
+- **The votes are not unanimous**: 7 of 9 Favourable, 2 Neutral. Two runs of three were one vote from a different result, and confidence moved between high and medium. Three runs of one stock on one day don't prove stability in general.
+- Tokens per run: 72,220 on average, all 3 votes held (v9.2: 61,295). About 45,500 of them on Groq gpt-oss-120b (v9.2: 46,000); the rest is the checker.
+- 3 Judge replies in run 3 didn't fit the schema (arguments without a reason or a weight) and were asked again.
+
+### v9.3 eval, Groq then Gemini (2026-12-25, `2026-12-25.md`)
+
+|                                      | v9.1 (`2026-12-23.md`) |              v9.3 |
+| ------------------------------------ | ---------------------: | ----------------: |
+| Debate model                         |               all Groq | Groq, then Gemini |
+| IEX                                  |            Neutral 3-4 |   Favourable 14-5 |
+| ITC                                  |           Cautious 2-5 |     Neutral 10-10 |
+| ICICIBANK                            |            Neutral 3-4 |    Favourable 9-4 |
+| DMART                                |           Cautious 2-5 |       Neutral 6-7 |
+| INFY                                 |            Neutral 2-4 |       Neutral 8-6 |
+| Code stance agrees with the Judge    |                    3/5 |               5/5 |
+| Answers redone                       |                     11 |                12 |
+| Unverified numbers left              |                      0 |                 1 |
+| Banned terms left                    |                      0 |                 0 |
+| Wrong comparisons caught / left      |            not checked |             0 / 0 |
+| Conditions already true, left        |                      5 |                 0 |
+| Weak or one-sided conditions, left   |                      3 |                 0 |
+| Misdescribed rebuttals caught / left |                  2 / 1 |             3 / 1 |
+| Tokens per report                    |                 33,001 |            48,116 |
+
+- **Not a like-for-like comparison.** The stability runs had used most of the day's Groq tokens. IEX was debated on gpt-oss-120b; ITC too, except its last Judge answer; ICICIBANK, DMART and INFY entirely on Gemini 3.5 and 3.1 Flash-Lite. A v9.3 eval on Groq alone has not been run.
+- **4 of 5 stances differ from v9.1.** With the prompts, the weighing, the models and the prices all changed, this run can't say which caused it. No stock is Cautious.
+- All targets pass; all 25 outputs fit the schema. 4 of 5 reports are `completed_with_warnings`.
+- **Left after the redo**: 1 unverified number (DMART "525" stores, in a bear concession), 1 misdescribed rebuttal and 1 partly wrong (DMART), 1 wrong qualifier (IEX), 3 "partly" news claims (ICICIBANK 2, INFY 1).
+- The IEX qualifier flag looks like a false alarm: "revenue and earnings grew ~14% YoY" was matched to the 6-month return (-13.8%) instead of growth of 14.6% and 14.9%.
+- The comparison check caught nothing, so this run doesn't show it working on a live answer.
+- Votes: 4 of 5 first votes stood alone (leads 9, 0, 5 and 1). INFY had a lead of 2 and got all three, all Neutral (77,201 tokens).
+- 240,581 tokens in all, 15,559 per report for the checker (v9.1: 8,554).
 
 ## v9.2, stance rules updated: split votes, adaptive voting (branch `engine-v1.1`)
 
@@ -192,16 +244,16 @@ The one-go run on gpt-oss-120b; the news check ran on Gemini.
 
 The other Phase 2.1 runs were all on Gemini only, because Groq's daily tokens were used up. Gemini runs are not comparable with the Groq runs above. One run each, so small differences are noise.
 
-| | v4 baseline | v4 + qualifiers | v5 + news check | v6 + Judge | v7 news check fixed |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Results file | `2026-12-21-4.md` | `2026-12-21-5.md` | `2026-12-21-6.md` | `2026-12-22.md` | `2026-12-22-2.md` |
-| Outputs that fit the schema | 25/25 | 25/25 | 25/25 | 25/25 | 25/25 |
-| Unverified numbers left, per report | 0.0 | 0.0 | 0.0 | 0.2 | 0.2 |
-| Wrong qualifiers caught | - | 0 | 0 | 0 | 0 |
-| News claims checked | - | - | 43 | 40 | 39 |
-| Not supported / partly | - | - | 5 / 5 | 8 / 5 | 2 / 2 |
-| News check tokens per report | - | - | 4,991 | 4,928 | 4,960 |
-| Tokens per report | 16,710 | 17,289 | 23,732 | 24,017 | 21,842 |
+|                                     |       v4 baseline |   v4 + qualifiers |   v5 + news check |      v6 + Judge | v7 news check fixed |
+| ----------------------------------- | ----------------: | ----------------: | ----------------: | --------------: | ------------------: |
+| Results file                        | `2026-12-21-4.md` | `2026-12-21-5.md` | `2026-12-21-6.md` | `2026-12-22.md` |   `2026-12-22-2.md` |
+| Outputs that fit the schema         |             25/25 |             25/25 |             25/25 |           25/25 |               25/25 |
+| Unverified numbers left, per report |               0.0 |               0.0 |               0.0 |             0.2 |                 0.2 |
+| Wrong qualifiers caught             |                 - |                 0 |                 0 |               0 |                   0 |
+| News claims checked                 |                 - |                 - |                43 |              40 |                  39 |
+| Not supported / partly              |                 - |                 - |             5 / 5 |           8 / 5 |               2 / 2 |
+| News check tokens per report        |                 - |                 - |             4,991 |           4,928 |               4,960 |
+| Tokens per report                   |            16,710 |            17,289 |            23,732 |          24,017 |              21,842 |
 
 ### v7 (2026-12-22): news check fixes
 

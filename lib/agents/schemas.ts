@@ -69,37 +69,68 @@ export const REBUTTAL_EFFECTS = ["not_answered", "failed", "weakened"] as const;
 export const STANCES = ["Favourable", "Neutral", "Cautious"] as const;
 export type Stance = (typeof STANCES)[number];
 
-export const verdictSchema = z.object({
-  /** The Judge's own call. Code sets the official stance from the weights. */
-  stance: z.enum(STANCES),
-  summary: words(90),
-  decisive_factors: z
-    .array(
-      z.object({
-        factor: text,
-        favours: z.enum(["bull", "bear"]),
-        evidence,
-        rebuttal_effect: z.enum(REBUTTAL_EFFECTS),
-        why_it_stands: words(50),
-        weight: z.union([z.literal(1), z.literal(2), z.literal(3)]),
-      }),
-    )
-    .length(3),
-  what_would_change_view: z
-    .array(
-      z.object({
-        condition: text,
-        towards: z.enum(["Favourable", "Cautious"]),
-      }),
-    )
-    .min(2)
-    .max(4),
-  data_limitations: z.array(text),
+type Side = "bull" | "bear";
+
+const weighing = z.object({
+  side: z.enum(["bull", "bear"]),
+  /** 0-based index into that side's opening arguments. */
+  argument: z.number().int().min(0),
+  rebuttal_effect: z.enum(REBUTTAL_EFFECTS),
+  why_it_stands: words(40),
+  weight: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
 });
+
+/** The Judge's answer to a debate with this many arguments a side: one weight for each. */
+export const verdictSchema = (count: Record<Side, number>) =>
+  z.object({
+    /** The Judge's own call. Code sets the official stance from the weights. */
+    stance: z.enum(STANCES),
+    summary: words(90),
+    weights: z.array(weighing).superRefine((given, ctx) => {
+      const names = (["bull", "bear"] as const).flatMap((side) =>
+        Array.from({ length: count[side] }, (_, i) => `${side} ${i}`),
+      );
+      const got = given.map((w) => `${w.side} ${w.argument}`);
+      const wrong = [
+        ["missing", names.filter((n) => !got.includes(n))],
+        ["not an argument", got.filter((n) => !names.includes(n))],
+        ["given twice", got.filter((n, i) => got.indexOf(n) !== i)],
+      ] as const;
+      for (const [what, which] of wrong)
+        if (which.length)
+          ctx.addIssue({
+            code: "custom",
+            message: `needs one entry for each argument; ${what}: ${which.join(", ")}`,
+          });
+    }),
+    what_would_change_view: z
+      .array(
+        z.object({
+          condition: text,
+          towards: z.enum(["Favourable", "Cautious"]),
+        }),
+      )
+      .min(2)
+      .max(4),
+    data_limitations: z.array(text),
+  });
 
 type RawOpening = z.infer<typeof openingSchema>;
 type RawRebuttal = z.infer<ReturnType<typeof rebuttalSchema>>;
-type RawVerdict = z.infer<typeof verdictSchema>;
+type RawVerdict = z.infer<ReturnType<typeof verdictSchema>>;
+
+/** One argument as the Judge weighed it. Before prompts v9.3: one of 3 factors the Judge picked. */
+type Factor = {
+  /** The argument's own words, filled in by code. */
+  factor: string;
+  favours: Side;
+  evidence: string[];
+  /** Its place in that side's opening (prompts v9.3+). */
+  argument?: number;
+} & Pick<
+  z.infer<typeof weighing>,
+  "rebuttal_effect" | "why_it_stands" | "weight"
+>;
 
 export type Opening = Omit<RawOpening, "arguments"> & {
   arguments: (Flagged<RawOpening["arguments"][number]> & {
@@ -121,9 +152,10 @@ export type VerdictByCode = {
   weight_stance?: Stance;
 };
 
-type OneVerdict = Omit<RawVerdict, "decisive_factors" | "stance"> &
+type OneVerdict = Omit<RawVerdict, "weights" | "stance"> &
   VerdictByCode & {
-    decisive_factors: Flagged<RawVerdict["decisive_factors"][number]>[];
+    /** Every argument of both sides, the Bull's first (prompts v9.3+). */
+    decisive_factors: Flagged<Factor>[];
     /** Reports before prompts v8: the Judge's call when a near tie was recorded as Neutral. */
     stance_before_close_score_rule?: Stance;
   };
@@ -146,15 +178,52 @@ export type Verdict = OneVerdict & {
   /** The votes were split: 2 to 1, or no majority (then Neutral). */
   borderline?: true;
   judge_votes?: JudgeVote[];
+  /** A scheduled refresh that wasn't clear enough to change the stance, and what it gave. */
+  kept_stance?: {
+    lean: Stance;
+    confidence: OneVerdict["confidence"];
+    /** When the report that set the published stance was made. */
+    since: string;
+  };
 };
 
 /**
- * Parse a verdict. Code fields start as the Judge's stance and empty totals;
- * verification sets them from the factor weights.
+ * Parse a verdict on this debate. Each weight is joined to the argument it is
+ * about, with the argument's evidence and any flag it carries. Code fields
+ * start as the Judge's stance and empty totals; verification sets them.
  */
-export const verdictInput = verdictSchema.transform((raw): Verdict => ({
-  ...raw,
-  judge_stance: raw.stance,
-  confidence: "medium",
-  scores: { bull: 0, bear: 0 },
-}));
+export const verdictInput = (
+  openings: Record<Side, Opening>,
+  rebuttals: Record<Side, Rebuttal>,
+) =>
+  verdictSchema({
+    bull: openings.bull.arguments.length,
+    bear: openings.bear.arguments.length,
+  }).transform(({ weights, ...raw }): Verdict => {
+    const other = { bull: rebuttals.bear, bear: rebuttals.bull };
+    return {
+      ...raw,
+      decisive_factors: (["bull", "bear"] as const).flatMap((side) =>
+        openings[side].arguments.map((a, i) => {
+          const w = weights.find((x) => x.side === side && x.argument === i)!;
+          const answered = other[side].rebuttals.some(
+            (b) => b.target_argument === i,
+          );
+          return {
+            factor: a.point,
+            favours: side,
+            evidence: a.evidence,
+            argument: i,
+            // Whether it was answered at all is a fact, not a judgment.
+            rebuttal_effect: answered ? w.rebuttal_effect : "not_answered",
+            why_it_stands: w.why_it_stands,
+            weight: w.weight,
+            ...(a.unverified ? { unverified: true as const } : {}),
+          };
+        }),
+      ),
+      judge_stance: raw.stance,
+      confidence: "medium",
+      scores: { bull: 0, bear: 0 },
+    };
+  });

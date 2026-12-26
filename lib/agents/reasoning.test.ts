@@ -5,6 +5,7 @@ import {
   alreadyHolds,
   decidesOnMomentum,
   decideVerdict,
+  holdStance,
   isMomentumOnly,
   lacksValuationArgument,
   openConditions,
@@ -50,7 +51,7 @@ describe("momentum", () => {
     expect(decidesOnMomentum(["N1"])).toBe(false); // business news alone is fine
   });
 
-  it("sends such a factor back and gives it no weight", () => {
+  it("gives such an argument no weight, without a redo", () => {
     const v = verdict({
       decisive_factors: [
         factor("bull", 2),
@@ -59,8 +60,7 @@ describe("momentum", () => {
       ],
     });
     const { output, result } = verifyVerdict(quiet, v);
-    expect(result.momentum_factors).toEqual(["decisive_factors[1]"]);
-    expect(needsRegeneration(result)).toBe(true);
+    expect(needsRegeneration(result)).toBe(false);
     expect(output.scores).toEqual({ bull: 3, bear: 0 });
   });
 });
@@ -204,27 +204,6 @@ describe("decideVerdict", () => {
         ],
       }),
     ).toBe("low");
-  });
-});
-
-describe("balanced factors", () => {
-  it("sends back a verdict whose factors all favour one side", () => {
-    const one = verdict({
-      decisive_factors: [
-        factor("bull", 3),
-        factor("bull", 2),
-        factor("bull", 1),
-      ],
-    });
-    const { result } = verifyVerdict(quiet, one);
-    expect(result.unbalanced_factors).toBe(true);
-    expect(needsRegeneration(result)).toBe(true);
-    expect(verificationFeedback(result)).toContain(
-      "strongest point against your stance",
-    );
-    expect(
-      verifyVerdict(quiet, verdict()).result.unbalanced_factors,
-    ).toBeUndefined();
   });
 });
 
@@ -411,5 +390,15 @@ describe("the Judge's votes", () => {
     stale.judge_votes!.forEach((x) => (x.stance = "Cautious"));
     expect(republish(testPack, stale)!.verdict).toEqual(v);
     expect(republish(testPack, verdict())).toBeNull();
+
+    // A stance kept by a scheduled refresh stays kept.
+    const since = "2026-12-20T10:00:00Z";
+    const { verdict: level } = publishVotes([{ ...ruled(2, 3), problems: 0 }]);
+    const kept = holdStance({ stance: "Favourable", since }, level);
+    expect(kept).toMatchObject({
+      stance: "Favourable",
+      kept_stance: { lean: "Neutral", since },
+    });
+    expect(republish(testPack, kept)!.verdict).toEqual(kept);
   });
 });

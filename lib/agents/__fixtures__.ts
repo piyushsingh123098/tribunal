@@ -1,5 +1,5 @@
 import type { DataPack, Fact, FactUnit } from "@/lib/data/pack";
-import type { Opening, Rebuttal, Verdict } from "./schemas";
+import type { Opening, Rebuttal, Stance, Verdict } from "./schemas";
 
 const fact = (
   id: string,
@@ -147,4 +147,37 @@ export const verdict = (over: Partial<Verdict> = {}): Verdict => ({
   ],
   data_limitations: ["EV/EBITDA is missing"],
   ...over,
+});
+
+type Weight = 0 | 1 | 2 | 3;
+
+/**
+ * The Judge's answer as the model writes it, on a debate of two `opening()`s:
+ * one weight for each argument. The default is a lead of 2: Neutral, in doubt.
+ */
+export const ruling = (
+  stance: Stance = "Neutral",
+  bull: Weight[] = [3, 1, 0],
+  bear: Weight[] = [2, 0, 0],
+) => ({
+  stance,
+  summary: verdict().summary,
+  weights: [
+    ...bull.map((weight, argument) => ({
+      side: "bull",
+      argument,
+      rebuttal_effect: "failed",
+      why_it_stands: "The rebuttal cited no evidence against it.",
+      weight,
+    })),
+    ...bear.map((weight, argument) => ({
+      side: "bear",
+      argument,
+      rebuttal_effect: "weakened",
+      why_it_stands: "Growth explains part of it, not all.",
+      weight,
+    })),
+  ],
+  what_would_change_view: verdict().what_would_change_view,
+  data_limitations: verdict().data_limitations,
 });

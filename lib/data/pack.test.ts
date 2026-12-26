@@ -114,12 +114,12 @@ describe("formatting", () => {
 });
 
 describe("catalogue", () => {
-  it("has unique, never-reused IDs F1..F35", () => {
+  it("has unique, never-reused IDs F1..F36", () => {
     const ids = FACT_DEFS.map((d) => d.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(
       [...ids].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1))),
-    ).toEqual(Array.from({ length: 35 }, (_, i) => `F${i + 1}`));
+    ).toEqual(Array.from({ length: 36 }, (_, i) => `F${i + 1}`));
   });
 
   it("orders groups Price → Valuation → Quality → Balance sheet → Banking → Growth → Technical", () => {
