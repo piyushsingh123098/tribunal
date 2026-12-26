@@ -173,7 +173,7 @@ export function Debate({
     <div>
       <div aria-hidden className="relative h-56 overflow-hidden md:h-115">
         <div
-          className={`${statue} left-0 w-[46%] max-w-105 md:left-[6%] ${closer ? "translate-x-[14%]" : ""} ${side === "bear" ? "max-md:opacity-35" : ""}`}
+          className={`${statue} left-0 w-[46%] max-w-52 md:left-[6%] md:max-w-105 ${closer ? "translate-x-[14%]" : ""} ${side === "bear" ? "max-md:opacity-35" : ""}`}
         >
           {/* It faces left in the photo; turn it to face the Bear. */}
           <div className="-scale-x-100">{bull}</div>
