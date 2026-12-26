@@ -96,13 +96,13 @@ const CHECKS: { group: string; items: [string, string, string][] }[] = [
       ],
       [
         "Momentum",
-        "Share price moves alone can't decide a case. If they still do, they count for nothing.",
-        "Redone",
+        "Share price moves alone can't decide a case. An argument that rests on nothing else gets no weight.",
+        "No weight",
       ],
       [
-        "Balance",
-        "The Judge must name at least one deciding factor for each side.",
-        "Redone",
+        "Direction",
+        "“Exceeds”, “below” or “more than” between two figures must be true of today's numbers.",
+        "Redone, then marked",
       ],
       [
         "Conditions",
@@ -138,7 +138,15 @@ const RUBRIC = [
 const LIMITS = [
   [
     "Verdicts can change between runs.",
-    "In two tests a day apart, on the same business figures, 4 of 5 stocks got a different stance. Voting steadies the Judge, but the two sides argue only once.",
+    "With the current rules, IEX came out Favourable in 3 of 3 runs, but two of those were 2 to 1 votes. Earlier versions gave 4 of 5 stocks a different stance a day apart. Voting steadies the Judge, but the two sides argue only once.",
+  ],
+  [
+    "A verdict can lag behind the evidence.",
+    "A stance changes only on a clear run or on two in a row. A stock whose case has become level may keep its old stance for a week, marked as kept.",
+  ],
+  [
+    "More arguments can mean more weight.",
+    "A side brings three to five arguments and their weights are added up, so five modest points can outweigh three strong ones.",
   ],
   [
     "There is nothing to compare a company with.",
@@ -247,9 +255,10 @@ export default function MethodPage() {
           <RuleLab threshold={STANCE_LEAD} revote={REVOTE_LEADS} />
           <div className="mt-10 grid gap-x-12 gap-y-6 text-body md:grid-cols-2">
             <p>
-              The Judge picks three deciding factors and gives each a weight of
-              1 to 3. A lead of {STANCE_LEAD} or more makes a verdict Favourable
-              or Cautious. With three votes, the majority is published. If they
+              The Judge gives every argument a weight of 0 to 3, after saying
+              what the other side&apos;s answer did to it. Code adds them up. A
+              lead of {STANCE_LEAD} or more makes a verdict Favourable or
+              Cautious. With three votes, the majority is published. If they
               don&apos;t all agree, the verdict is marked borderline; if no two
               agree, it is Neutral.
             </p>
@@ -258,6 +267,13 @@ export default function MethodPage() {
               less. It is high only when the lead is {STANCE_LEAD} or more, the
               Judge agrees, no data is missing or in doubt, and the votes
               weren&apos;t split. Otherwise it is medium.
+            </p>
+            <p className="md:col-span-2 md:max-w-prose">
+              Each stock is heard again about once a week. A new run changes the
+              published stance when all its votes agree and its confidence is
+              medium or high, or when it is the second in a row to lean the same
+              way. Until then the old stance stays, marked as kept, with the new
+              lean beside it.
             </p>
           </div>
         </Section>
@@ -271,7 +287,8 @@ export default function MethodPage() {
               <p className="text-body">
                 The latest test, on {day(evalRun.date)}, had {evalRun.answers}{" "}
                 answers. {evalRun.redone} were sent back.{" "}
-                {evalRun.unverifiedNumbers} unverified numbers and{" "}
+                {evalRun.unverifiedNumbers} unverified{" "}
+                {evalRun.unverifiedNumbers === 1 ? "number" : "numbers"} and{" "}
                 {evalRun.bannedTerms} forbidden words were left at the end. A
                 report took about{" "}
                 {(

@@ -32,14 +32,14 @@ test("the landing page shows today's case and all fifteen companies", async ({
   await expect(page.locator("#docket li")).toHaveCount(15);
   await expect(
     page.getByRole("link", { name: "Read the whole trial" }),
-  ).toHaveAttribute("href", "/stock/IEX");
+  ).toHaveAttribute("href", /\/stock\/(IEX|CAMS)$/);
   expect(await page.locator("main").innerText()).not.toMatch(ADVICE);
 });
 
 test("the docket can be filtered", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: /^Awaiting trial/ }).click();
-  await expect(page.locator("#docket li")).toHaveCount(14);
+  await expect(page.locator("#docket li")).toHaveCount(13);
 });
 
 test("a report shows its verdict, the Judge's own call and the weights", async ({
@@ -53,6 +53,45 @@ test("a report shows its verdict, the Judge's own call and the weights", async (
     await expect(verdict.getByText(term)).toBeVisible();
   await expect(page.locator("#debate")).toContainText("The Bull");
   expect(await page.locator("main").innerText()).not.toMatch(ADVICE);
+});
+
+test("every argument has the Judge's weight, and they add up", async ({
+  page,
+}) => {
+  await page.goto("/stock/IEX");
+  const factors = page.locator("#factors");
+  // The ones without weight are folded away.
+  const rows = factors.getByRole("article", { includeHidden: true });
+  const args = page.locator("#debate").getByText(/^The Judge's weight:/);
+  expect(await rows.count()).toBe(await args.count());
+  await expect(factors.getByRole("img", { name: /^Scales: / })).toBeVisible();
+  const total = (side: string) =>
+    factors
+      .getByText(new RegExp(`for the ${side}, weight`))
+      .allTextContents()
+      .then((t) =>
+        t.reduce((n, x) => n + Number(/weight (\d)/.exec(x)![1]), 0),
+      );
+  await expect(
+    factors.getByRole("img", {
+      name: `Scales: Bull ${await total("Bull")}, Bear ${await total("Bear")}`,
+    }),
+  ).toBeVisible();
+  // The new fact is in the evidence.
+  await expect(page.locator("#ev-F36")).toContainText("Earnings yield");
+});
+
+test("a stance kept by a refresh says so, with the new lean", async ({
+  page,
+}) => {
+  await page.goto("/stock/CAMS");
+  await sound(page);
+  const verdict = page.locator("#verdict");
+  await expect(verdict.getByRole("heading")).toContainText("Neutral, kept.");
+  await expect(verdict).toContainText(
+    "Previous stance kept; the new run leaned Favourable.",
+  );
+  await expect(verdict).toContainText("since 18 Dec 2026");
 });
 
 test("a citation leads to its evidence", async ({ page }) => {

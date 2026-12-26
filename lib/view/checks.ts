@@ -43,6 +43,11 @@ export function problems(v: Verification): string[] {
       v.uncompared_words,
       (w) => `Said "${w.word}" without comparing it with anything.`,
     ),
+    ...each(
+      v.wrong_comparisons,
+      (c) =>
+        `Compared two figures the wrong way round: "${c.text}" (${c.now}).`,
+    ),
     ...each(v.missing_valuation, () => "Gave no view on valuation."),
     ...each(
       v.momentum_factors,

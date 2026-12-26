@@ -125,8 +125,9 @@ function Trust() {
               <Odometer value={String(evalRun.unverifiedNumbers)} />
             </p>
             <p className="mt-2 max-w-60 text-body">
-              made-up numbers left in the {evalRun.stocks} reports of our latest
-              test
+              made-up {evalRun.unverifiedNumbers === 1 ? "number" : "numbers"}{" "}
+              left in the {evalRun.stocks} reports of our latest test
+              {evalRun.unverifiedNumbers > 0 && ", marked where it stands"}
             </p>
           </div>
           <div className="md:col-span-2">

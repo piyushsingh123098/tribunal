@@ -9,6 +9,7 @@ import { Courtroom } from "@/components/courtroom";
 import { ConditionList } from "@/components/condition-list";
 import { Debate } from "@/components/debate";
 import { FactTable } from "@/components/fact-table";
+import { KeptNote } from "@/components/kept-note";
 import { NewsList } from "@/components/news-list";
 import { Notice } from "@/components/notice";
 import { Retry } from "@/components/retry";
@@ -25,7 +26,7 @@ import { StockSkeleton } from "@/components/skeleton";
 import { StockHero } from "@/components/stock-hero";
 import { STANCE_LEAD } from "@/lib/agents/reasoning";
 import { SHOWCASE_SYMBOLS } from "@/lib/data/showcase";
-import { day } from "@/lib/view/format";
+import { day, weighsAll } from "@/lib/view/format";
 import { loadStock } from "@/lib/view/load";
 import type { PackView, ReportView } from "@/lib/view/report";
 
@@ -135,7 +136,9 @@ const REPORT_LINKS = [
 
 function Report({ report, due }: { report: ReportView; due: boolean }) {
   const { verdict, evidence, sides, citedBy } = report;
-  const { scores, stance, judge_stance, votes, borderline } = verdict;
+  const { scores, stance, judge_stance, votes, borderline, kept_stance } =
+    verdict;
+  const all = weighsAll(verdict.decisive_factors);
   const lead = Math.abs(scores.bull - scores.bear);
   return (
     <>
@@ -143,6 +146,7 @@ function Report({ report, due }: { report: ReportView; due: boolean }) {
         pack={report}
         stance={stance}
         borderline={borderline}
+        lean={kept_stance?.lean}
         action={due && <Convene again />}
       />
       <SectionNav links={REPORT_LINKS} />
@@ -153,10 +157,13 @@ function Report({ report, due }: { report: ReportView; due: boolean }) {
         title={
           <>
             {stance}
-            {borderline && ", borderline"}.{" "}
-            {lead
-              ? `The ${scores.bull > scores.bear ? "Bull" : "Bear"} leads by ${lead} on the weight of the evidence.`
-              : "The evidence weighs the same on both sides."}
+            {borderline && ", borderline"}
+            {kept_stance && ", kept"}.{" "}
+            {kept_stance
+              ? `The new run leaned ${kept_stance.lean}.`
+              : lead
+                ? `The ${scores.bull > scores.bear ? "Bull" : "Bear"} leads by ${lead} on the weight of the evidence.`
+                : "The evidence weighs the same on both sides."}
           </>
         }
       >
@@ -197,20 +204,26 @@ function Report({ report, due }: { report: ReportView; due: boolean }) {
                 </div>
               ))}
             </dl>
-            {judge_stance !== stance && (
+            {kept_stance ? (
+              <KeptNote stance={stance} kept={kept_stance} />
+            ) : judge_stance !== stance ? (
               <p className="text-small text-quiet">
                 A stance is published only when the Judge&apos;s own call and
                 the weights agree. Here they don&apos;t, so it is Neutral.
               </p>
-            )}
+            ) : null}
           </div>
         </div>
       </Section>
 
       <Section
         id="factors"
-        label="Decisive factors"
-        title="What tipped the scales, and what happens if you take it off."
+        label={all ? "The weights" : "Decisive factors"}
+        title={
+          all
+            ? "Every argument, weighed by the Judge. Take one off and see."
+            : "What tipped the scales, and what happens if you take it off."
+        }
       >
         <Scales
           factors={verdict.decisive_factors}
@@ -228,6 +241,7 @@ function Report({ report, due }: { report: ReportView; due: boolean }) {
           <h2 className="sr-only">The debate</h2>
           <Debate
             sides={sides}
+            factors={verdict.decisive_factors}
             evidence={evidence}
             bull={
               <Sculpture

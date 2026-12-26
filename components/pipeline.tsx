@@ -81,14 +81,14 @@ const Tip = () => (
 
 const TEXT = {
   data: ["Yahoo Finance prices", "Google News headlines", "Bank filings"],
-  pack: ["F1 to F35: facts", "N1…: headlines", "NOTE1…: warnings"],
+  pack: ["F1 to F36: facts", "N1…: headlines", "NOTE1…: warnings"],
   bull: ["Opens, then answers", "the Bear"],
   bear: ["Opens, then answers", "the Bull"],
-  judge: ["Picks 3 factors,", "weighs them, up to", "3 votes"],
+  judge: ["Weighs every", "argument, up to", "3 votes"],
   code: ["Adds up the weights,", "sets the stance and", "the confidence"],
 };
 const LABEL =
-  "The pipeline: sources become a numbered data pack; the Bull and the Bear each argue from it and answer each other; the Judge weighs the factors; code sets the published stance. Every answer is checked, and a failed one is redone once.";
+  "The pipeline: sources become a numbered data pack; the Bull and the Bear each argue from it and answer each other; the Judge weighs every argument; code sets the published stance. Every answer is checked, and a failed one is redone once.";
 
 export function Pipeline() {
   return (

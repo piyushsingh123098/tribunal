@@ -5,7 +5,7 @@ import {
   testPack,
   verdict,
 } from "@/lib/agents/__fixtures__";
-import { publishVotes } from "@/lib/agents/reasoning";
+import { holdStance, publishVotes } from "@/lib/agents/reasoning";
 import type { Stance } from "@/lib/agents/schemas";
 import type { StepVerification } from "@/lib/agents/tribunal";
 import { verifyVerdict } from "@/lib/agents/verify";
@@ -111,6 +111,55 @@ describe("report view", () => {
       { date: "2020-01-01", close: 90 },
       { date: testPack.asOf, close: price!.now },
     ]);
+  });
+
+  it("dates the price by its trading day, not by the day it was fetched", () => {
+    const now = toPackView(testPack).price!.now;
+    const { price } = toPackView(testPack, [
+      { date: "2020-01-01", close: 90 },
+      { date: "2020-01-02", close: now },
+    ]);
+    expect(price!.date).toBe("2020-01-02");
+    expect(price!.closes).toHaveLength(2);
+  });
+
+  it("puts the heaviest argument first and price-only ones last", () => {
+    const [a, b] = verdict().decisive_factors;
+    const { decisive_factors } = toReportView({
+      ...stored,
+      judge: verdict({
+        decisive_factors: [
+          { ...a!, factor: "price only", evidence: ["F3"], weight: 3 },
+          { ...b!, factor: "light", evidence: ["F7"], weight: 1 },
+          { ...b!, factor: "heavy", evidence: ["F7"], weight: 2 },
+        ],
+      }),
+    }).verdict;
+    expect(decisive_factors.map((f) => [f.factor, f.weight])).toEqual([
+      ["heavy", 2],
+      ["light", 1],
+      ["price only", 0],
+    ]);
+  });
+
+  it("doesn't call a kept stance borderline when the new votes were split", () => {
+    const { verdict: v } = publishVotes([
+      vote("Favourable", 8, 4),
+      vote("Favourable", 8, 4),
+      vote("Neutral", 5, 5),
+    ]);
+    const kept = holdStance(
+      { stance: "Neutral", since: "2026-12-18T10:00:00Z" },
+      v,
+    );
+    const shown = toReportView({ ...stored, judge: kept }).verdict;
+    expect(shown).toMatchObject({
+      stance: "Neutral",
+      kept_stance: { lean: "Favourable" },
+      votes: { tally: "2–1" },
+    });
+    expect(shown.borderline).toBeUndefined();
+    expect(shown.votes!.borderline).toBeUndefined();
   });
 
   it("withholds headlines with a trading call, but keeps their row", () => {

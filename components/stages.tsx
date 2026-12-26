@@ -34,7 +34,7 @@ const STAGES: {
     who: "Judge",
     statue: "judge",
     when: "T+2",
-    what: "Weighs the factors that decide it, up to three times. Code adds up the weights and sets the verdict.",
+    what: "Weighs every argument of both sides, up to three times. Code adds up the weights and sets the verdict.",
     mark: "bg-judge",
     from: "0px",
     size: "w-20 md:w-[52%]",

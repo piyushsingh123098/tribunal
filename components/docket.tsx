@@ -89,6 +89,7 @@ function Tile({ entry, wide }: { entry: DocketEntry; wide: boolean }) {
             <Weights bull={verdict.bull} bear={verdict.bear} />
             <div className="mt-1 block text-micro text-quiet">
               Data from {day(verdict.asOf)}
+              {verdict.lean && `. Stance kept: this run leaned ${verdict.lean}`}
             </div>
           </>
         ) : (

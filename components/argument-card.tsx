@@ -9,11 +9,14 @@ export function ArgumentCard({
   number,
   argument,
   evidence,
+  weight,
 }: {
   side: Side;
   number: number;
   argument: Opening["arguments"][number];
   evidence: Evidence;
+  /** What the Judge gave it, 0 to 3. Missing before prompts v9.3. */
+  weight?: number;
 }) {
   const { point, strength, unverified, market_context } = argument;
   return (
@@ -37,6 +40,12 @@ export function ArgumentCard({
               />
             ))}
           </span>
+          {weight !== undefined && (
+            <span className="text-small text-quiet">
+              The Judge&apos;s weight:{" "}
+              <span className="font-medium text-fg">{weight} of 3</span>
+            </span>
+          )}
           {market_context && <Badge>Market context</Badge>}
           {unverified && <Unverified />}
         </div>

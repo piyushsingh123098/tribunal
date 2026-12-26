@@ -9,7 +9,7 @@
  * Leaves the stand-in's data in .next: run `pnpm build` before `pnpm start`.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { DB_PORT, serve, type Row } from "./db";
 
 const SITE = "http://localhost:3100";
@@ -28,7 +28,36 @@ const env: NodeJS.ProcessEnv = {
   SITE_URL: SITE,
 };
 
+/** The stored report again, as a refresh of CAMS that kept its old stance. */
+function keptReport(report: Row): Row {
+  const ticker = "CAMS.NS";
+  const judge = report.judge as { stance: string };
+  const pack = report.data_pack as Row;
+  return {
+    ...report,
+    id: "kept",
+    ticker,
+    data_pack: { ...pack, ticker, name: "CAMS Limited" },
+    judge: {
+      ...judge,
+      stance: "Neutral",
+      confidence: "low",
+      kept_stance: {
+        lean: judge.stance,
+        confidence: "medium",
+        since: "2026-12-18T14:00:00Z",
+      },
+    },
+  };
+}
+
 const NEXT = "node_modules/next/dist/bin/next";
+/**
+ * Next keeps query results between builds. Without this the tests would see the
+ * last run's rows, and the next real build could see the stand-in's.
+ */
+const forgetData = () =>
+  rmSync(".next/cache/fetch-cache", { recursive: true, force: true });
 const start = (...args: string[]) =>
   spawn(process.execPath, args, { env, stdio: "inherit" });
 const ended = (child: ChildProcess) =>
@@ -53,6 +82,7 @@ async function main(): Promise<number> {
   const tables = JSON.parse(
     readFileSync("tests/smoke/db.json", "utf8"),
   ) as Record<string, Row[]>;
+  tables.reports!.push(keptReport(tables.reports![0]!));
   const db = serve(tables).listen(DB_PORT);
   await new Promise((ready, failed) => {
     db.once("listening", ready);
@@ -61,6 +91,7 @@ async function main(): Promise<number> {
   let site: ChildProcess | undefined;
   try {
     if (!args.includes("--no-build")) {
+      forgetData();
       const code = await ended(start(NEXT, "build"));
       if (code) return code;
     }
@@ -75,6 +106,7 @@ async function main(): Promise<number> {
     );
   } finally {
     site?.kill();
+    forgetData();
     db.closeAllConnections();
     db.close();
   }

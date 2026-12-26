@@ -10,6 +10,8 @@ export type Case = {
   borderline: boolean;
   bull: number;
   bear: number;
+  /** What the latest run gave, if that wasn't enough to change the stance. */
+  lean?: Stance;
   asOf: string;
 };
 
@@ -38,6 +40,7 @@ type Row = {
   as_of: string | null;
   stance: string;
   borderline: unknown;
+  lean: string | null;
   scores: unknown;
 };
 
@@ -45,7 +48,9 @@ function toCase(r: Row): Case {
   const { bull, bear } = r.scores as { bull: number; bear: number };
   return {
     stance: r.stance as Stance,
-    borderline: r.borderline === true,
+    // A split vote says nothing about a stance that was kept from before.
+    borderline: r.borderline === true && !r.lean,
+    ...(r.lean ? { lean: r.lean as Stance } : {}),
     bull,
     bear,
     asOf: r.as_of ?? "",
@@ -73,7 +78,7 @@ export async function loadDocket(): Promise<Docket | null> {
       db
         .from("reports")
         .select(
-          "ticker, as_of, stance:judge->>stance, borderline:judge->borderline, scores:judge->scores",
+          "ticker, as_of, stance:judge->>stance, borderline:judge->borderline, scores:judge->scores, lean:judge->kept_stance->>lean",
         )
         .in("ticker", tickers)
         .in("status", ["completed", "completed_with_warnings"])

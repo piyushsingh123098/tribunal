@@ -8,7 +8,7 @@ const REBUTTAL = {
   weakened: "The rebuttal weakened it",
 } as const;
 
-/** One factor that decided the verdict, and what the other side made of it. */
+/** One argument on the scales, and what the other side's answer did to it. */
 export function FactorRow({
   factor,
   evidence,
@@ -24,11 +24,11 @@ export function FactorRow({
   const bull = factor.favours === "bull";
   const side = bull ? "Bull" : "Bear";
   return (
-    <article className="grid gap-x-8 gap-y-5 card md:grid-cols-[6rem_1fr]">
+    <article className="grid gap-x-8 gap-y-4 card md:grid-cols-[5rem_1fr]">
       <div className="flex items-start justify-between md:block">
         <p className={bull ? "text-bull-text" : "text-bear-text"}>
           <span
-            className={`block text-display tight text-fg tabular-nums transition-opacity duration-500 ${on ? "" : "opacity-25"}`}
+            className={`block text-head tight text-fg tabular-nums transition-opacity duration-500 ${on ? "" : "opacity-25"}`}
           >
             {factor.weight}
           </span>
@@ -42,7 +42,7 @@ export function FactorRow({
             type="button"
             role="switch"
             aria-checked={on}
-            aria-label={`Count this factor for the ${side}`}
+            aria-label={`Count this for the ${side}`}
             onClick={onToggle}
             className={`mt-3 flex h-7 w-12 items-center rounded-full border border-ink p-1 transition-colors duration-300 ${on ? (bull ? "bg-bull" : "bg-bear") : "bg-paper"}`}
           >
@@ -55,7 +55,7 @@ export function FactorRow({
       <div
         className={`transition-opacity duration-500 ${on ? "" : "opacity-60"}`}
       >
-        <p className="max-w-prose text-lead">
+        <p className="max-w-prose text-body">
           <CitedText text={factor.factor} evidence={evidence} />
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -63,7 +63,7 @@ export function FactorRow({
           {!factor.counts && <Badge>Price moves only, so no weight</Badge>}
           {factor.unverified && <Unverified />}
         </div>
-        <div className="mt-5 border-t border-rule pt-4 text-small">
+        <div className="mt-4 border-t border-rule pt-3 text-small">
           <p className="font-medium">{REBUTTAL[factor.rebuttal_effect]}</p>
           <p className="mt-1 max-w-prose text-quiet">
             <CitedText text={factor.why_it_stands} evidence={evidence} />

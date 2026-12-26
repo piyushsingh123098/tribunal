@@ -22,12 +22,15 @@ export function StockHero({
   pack,
   stance,
   borderline,
+  lean,
   action,
 }: {
   pack: PackView;
   /** Missing when no report exists yet. */
   stance?: Stance;
   borderline?: boolean;
+  /** What the latest run gave, if the stance was kept from before. */
+  lean?: Stance;
   /** Below the introduction, e.g. the button for a live trial. */
   action?: React.ReactNode;
 }) {
@@ -63,8 +66,17 @@ export function StockHero({
             {stance ? (
               <>
                 A Bull and a Bear argued over this stock using data from {asOf}.
-                The Judge&apos;s verdict: {stance}
-                {borderline && ", borderline"}.
+                {lean ? (
+                  <>
+                    The Judge leaned {lean}, not clearly enough to change the
+                    published stance: {stance}.
+                  </>
+                ) : (
+                  <>
+                    The Judge&apos;s verdict: {stance}
+                    {borderline && ", borderline"}.
+                  </>
+                )}
               </>
             ) : (
               <>
@@ -78,7 +90,9 @@ export function StockHero({
         <Seen>
           <div className="card-blue grid gap-10 lg:grid-cols-[20rem_1fr] lg:gap-16">
             <div className="flex flex-col">
-              <p className="text-small text-quiet">Price, {asOf}</p>
+              <p className="text-small text-quiet">
+                Price, {price ? day(price.date) : asOf}
+              </p>
               {price ? (
                 <>
                   <p className="mt-1 text-head tight md:text-display">

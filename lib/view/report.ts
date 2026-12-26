@@ -43,7 +43,10 @@ export type Votes = {
 export type Condition = Verdict["what_would_change_view"][number] & {
   flag?: string;
 };
-/** `counts` is false when it rests on price moves alone and has no weight. */
+/**
+ * An argument on the scales. `counts` is false when it rests on price moves
+ * alone and has no weight. Before prompts v9.3 the Judge picked three.
+ */
 export type Factor = Verdict["decisive_factors"][number] & { counts: boolean };
 export type VerdictView = Omit<Verdict, "judge_votes"> & {
   votes: Votes | null;
@@ -58,6 +61,8 @@ export type Close = { date: string; close: number };
 
 export type PriceView = {
   now: number;
+  /** The trading day it is from; the data may be newer by a weekend or holiday. */
+  date: string;
   change?: EvidenceItem;
   /** Up to a year of daily closes, oldest first; empty when none are stored. */
   closes: Close[];
@@ -163,7 +168,10 @@ const KEY_FACTS = ["F7", "F11", "F15"];
 /** The closes, ending with the price on the page if that is a day newer. */
 function yearOfCloses(stored: Close[], asOf: string, now: number): Close[] {
   const closes = stored.filter((c) => c.date < asOf);
-  return closes.length ? [...closes, { date: asOf, close: now }] : [];
+  const last = closes.at(-1);
+  // The same price again: the market hasn't opened since that day.
+  if (last && Math.abs(last.close - now) < 0.006) return closes;
+  return last ? [...closes, { date: asOf, close: now }] : [];
 }
 
 function toPriceView(pack: DataPack, stored: Close[]): PriceView | null {
@@ -180,9 +188,11 @@ function toPriceView(pack: DataPack, stored: Close[]): PriceView | null {
     const v = value(id);
     return v === undefined ? [] : [{ label, value: v }];
   };
+  const closes = yearOfCloses(stored, pack.asOf, now);
   return {
     now,
-    closes: yearOfCloses(stored, pack.asOf, now),
+    date: closes.at(-1)?.date ?? pack.asOf,
+    closes,
     trail: [
       ...before("F21", "1 year ago", 0),
       ...before("F20", "6 months ago", 0.5),
@@ -273,20 +283,25 @@ export function toReportView(
 ): ReportView {
   const { judge_votes, ...verdict } = r.judge;
   void judge_votes; // Read by describeVotes; too big to send to the page.
+  // A split vote says nothing about a stance that was kept from before.
+  if (verdict.kept_stance) delete verdict.borderline;
   return {
     ...toPackView(r.data_pack, closes),
     asOf: r.as_of ?? r.data_pack.asOf,
     verdict: {
       ...verdict,
-      votes: describeVotes(r.judge),
+      votes: describeVotes({ ...r.judge, borderline: verdict.borderline }),
       what_would_change_view: markConditions(
         r.judge,
         r.verification["judge.verdict"],
       ),
-      decisive_factors: verdict.decisive_factors.map((f) => ({
-        ...f,
-        counts: !decidesOnMomentum(f.evidence),
-      })),
+      // Heaviest first.
+      decisive_factors: verdict.decisive_factors
+        .map((f) => {
+          const counts = !decidesOnMomentum(f.evidence);
+          return { ...f, counts, weight: counts ? f.weight : 0 };
+        })
+        .sort((a, b) => +b.counts - +a.counts || b.weight - a.weight),
     },
     sides: { bull: r.bull, bear: r.bear },
     citedBy: whoCites(r),

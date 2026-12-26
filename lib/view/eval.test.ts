@@ -26,6 +26,11 @@ it("shows the numbers of the newest eval, as its results file has them", () => {
     .split("## Verdicts")[0]!
     .split("\n")
     .filter((l) => /completed|failed/.test(l));
+  const redone = text
+    .split("\n")
+    .find((l) => l.startsWith("| Stock | Status"))!
+    .split("|")
+    .findIndex((c) => c.trim() === "Redone");
   const [claims, unsupported, partly] = numbers(cell("News claims checked"));
 
   expect(shown).toEqual({
@@ -34,11 +39,14 @@ it("shows the numbers of the newest eval, as its results file has them", () => {
     version: text.match(/^# Eval, prompts (\S+)/)![1],
     stocks: reports.length,
     answers: numbers(cell("Agent outputs that fit the schema"))[2],
-    redone: reports.reduce((sum, l) => sum + Number(l.split("|")[9]), 0),
+    redone: reports.reduce((sum, l) => sum + Number(l.split("|")[redone]), 0),
     newsClaims: claims,
     misreadings: unsupported,
     partly,
-    unverifiedNumbers: numbers(cell("Unverified numbers left"))[0],
+    // The file gives it per report.
+    unverifiedNumbers: Math.round(
+      numbers(cell("Unverified numbers left"))[0]! * reports.length,
+    ),
     bannedTerms: numbers(cell("Banned terms left"))[0],
     tokensPerReport: Number(text.match(/, (\d+) per report/)![1]),
   });

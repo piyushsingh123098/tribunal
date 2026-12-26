@@ -1,14 +1,14 @@
 {
-  "file": "2026-12-23.md",
-  "date": "2026-12-23",
-  "version": "v9.1",
+  "file": "2026-12-25.md",
+  "date": "2026-12-25",
+  "version": "v9.3",
   "stocks": 5,
   "answers": 25,
-  "redone": 11,
-  "newsClaims": 40,
-  "misreadings": 2,
-  "partly": 4,
-  "unverifiedNumbers": 0,
+  "redone": 12,
+  "newsClaims": 51,
+  "misreadings": 5,
+  "partly": 3,
+  "unverifiedNumbers": 1,
   "bannedTerms": 0,
-  "tokensPerReport": 33001
+  "tokensPerReport": 48116
 }

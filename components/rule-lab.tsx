@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { Stance } from "@/lib/agents/schemas";
-import { Balance, stanceFor } from "./scales";
+import { Balance, MOST, stanceFor } from "./scales";
 
 const CALLS: Stance[] = ["Favourable", "Neutral", "Cautious"];
 
@@ -26,7 +26,7 @@ function Slider({
       <input
         type="range"
         min={0}
-        max={6}
+        max={MOST}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
         className={`mt-2 h-6 w-full cursor-pointer ${accent}`}
@@ -45,8 +45,8 @@ export function RuleLab({
   /** Leads that get two more votes. */
   revote: { from: number; to: number };
 }) {
-  const [bull, setBull] = useState(2);
-  const [bear, setBear] = useState(5);
+  const [bull, setBull] = useState(8);
+  const [bear, setBear] = useState(11);
   const [call, setCall] = useState<Stance>("Cautious");
   const lead = Math.abs(bull - bear);
   const weights = stanceFor(bull - bear, threshold);
@@ -65,13 +65,13 @@ export function RuleLab({
     <div className="grid gap-4 lg:grid-cols-2">
       <div className="grid content-start gap-8 card">
         <Slider
-          label="Weight of the Bull's factors"
+          label="Weight of the Bull's arguments"
           value={bull}
           onChange={setBull}
           accent="accent-bull-text"
         />
         <Slider
-          label="Weight of the Bear's factors"
+          label="Weight of the Bear's arguments"
           value={bear}
           onChange={setBear}
           accent="accent-bear"

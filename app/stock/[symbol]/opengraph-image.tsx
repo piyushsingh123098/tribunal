@@ -16,7 +16,9 @@ export default async function Image({
     const { name, symbol, asOf, verdict } = page.report;
     return shareCard({
       title: shortName(name),
-      line: `NSE: ${symbol} · data from ${day(asOf)}`,
+      line: verdict.kept_stance
+        ? `NSE: ${symbol} · previous stance kept, the new run leaned ${verdict.kept_stance.lean}`
+        : `NSE: ${symbol} · data from ${day(asOf)}`,
       verdict: {
         stance: verdict.stance,
         borderline: verdict.borderline ?? false,

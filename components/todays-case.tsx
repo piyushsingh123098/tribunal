@@ -3,6 +3,7 @@ import { STATUES } from "@/lib/view/art";
 import { day } from "@/lib/view/format";
 import type { ReportView } from "@/lib/view/report";
 import { CitedText } from "./cited";
+import { KeptNote } from "./kept-note";
 import { LensSculpture } from "./sculpture";
 import { Seen } from "./seen";
 import { StanceSeal } from "./stance-seal";
@@ -59,12 +60,16 @@ export function TodaysCase({ report }: { report: ReportView }) {
             <dd className="first-letter:uppercase">{verdict.confidence}</dd>
           </div>
         </dl>
-        {verdict.judge_stance !== verdict.stance && (
+        {verdict.kept_stance ? (
+          <div className="mt-4">
+            <KeptNote stance={verdict.stance} kept={verdict.kept_stance} />
+          </div>
+        ) : verdict.judge_stance !== verdict.stance ? (
           <p className="mt-4 text-small text-quiet">
             The two sides&apos; weights don&apos;t back the Judge&apos;s call,
             so the published verdict is Neutral.
           </p>
-        )}
+        ) : null}
         <Link
           href={`/stock/${symbol}`}
           className="mt-6 block rounded-full bg-white px-5 py-3 text-center text-small font-medium text-ink transition-colors hover:bg-sky"

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { Evidence, Side, SideView } from "@/lib/view/report";
+import type { Evidence, Factor, Side, SideView } from "@/lib/view/report";
 import { ArgumentCard } from "./argument-card";
 import { CitedText } from "./cited";
 import { RebuttalLink } from "./rebuttal-link";
@@ -57,12 +57,14 @@ function Case({
   side,
   round,
   sides,
+  factors,
   evidence,
   className,
 }: {
   side: Side;
   round: Round;
   sides: Record<Side, SideView>;
+  factors: Factor[];
   evidence: Evidence;
   className?: string;
 }) {
@@ -96,6 +98,10 @@ function Case({
                 number={i + 1}
                 argument={a}
                 evidence={evidence}
+                weight={
+                  factors.find((f) => f.favours === side && f.argument === i)
+                    ?.weight
+                }
               />
             ))}
             <div className="border-t border-rule pt-5">
@@ -145,11 +151,14 @@ function Case({
  */
 export function Debate({
   sides,
+  factors,
   evidence,
   bull,
   bear,
 }: {
   sides: Record<Side, SideView>;
+  /** The arguments as the Judge weighed them. */
+  factors: Factor[];
   evidence: Evidence;
   /** The two sculptures. */
   bull: React.ReactNode;
@@ -206,6 +215,7 @@ export function Debate({
             side={s}
             round={round}
             sides={sides}
+            factors={factors}
             evidence={evidence}
             className={s === side ? "" : "max-md:hidden"}
           />

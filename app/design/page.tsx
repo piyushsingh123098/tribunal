@@ -247,6 +247,7 @@ async function Live() {
           <h2 className="text-title tight md:text-head">Bull against Bear</h2>
           <Debate
             sides={report.sides}
+            factors={report.verdict.decisive_factors}
             evidence={report.evidence}
             bull={
               <Sculpture name="bull" sizes="420px" className="h-auto w-full" />

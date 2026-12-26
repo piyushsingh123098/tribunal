@@ -2,10 +2,13 @@
 
 import { useState } from "react";
 import type { Stance } from "@/lib/agents/schemas";
+import { weighsAll } from "@/lib/view/format";
 import type { Evidence, Factor } from "@/lib/view/report";
 import { FactorRow } from "./factor-row";
 
 const ARM = 104;
+/** Five arguments of weight 3. */
+export const MOST = 15;
 
 /** One pan: a block for each point of weight. */
 function Pan({
@@ -32,14 +35,14 @@ function Pan({
           strokeWidth="1"
           fill="none"
         />
-        {Array.from({ length: 9 }, (_, i) => (
+        {Array.from({ length: MOST }, (_, i) => (
           <rect
             key={i}
-            x={-24 + (i % 3) * 16.5}
-            y={78 - Math.floor(i / 3) * 14}
-            width="15"
-            height="12.5"
-            rx="2"
+            x={-25.5 + (i % 5) * 10.4}
+            y={79 - Math.floor(i / 5) * 13}
+            width="9.4"
+            height="12"
+            rx="1.5"
             fill={fill}
             stroke="#070b17"
             strokeWidth="0.75"
@@ -99,6 +102,9 @@ export const stanceFor = (lead: number, threshold: number): Stance =>
       ? "Cautious"
       : "Neutral";
 
+/** Does it tip the scales at all? */
+const weighty = (f: Factor) => f.counts && f.weight > 0;
+
 /**
  * The factors on a pair of scales. Taking one off shows how much the weights
  * depend on it; the published verdict doesn't move.
@@ -113,6 +119,8 @@ export function Scales({
   threshold: number;
   evidence: Evidence;
 }) {
+  const all = weighsAll(factors);
+  const thing = all ? "argument" : "factor";
   const [off, setOff] = useState<ReadonlySet<number>>(new Set());
   const total = (side: "bull" | "bear") =>
     factors.reduce(
@@ -120,6 +128,7 @@ export function Scales({
         f.favours === side && f.counts && !off.has(i) ? sum + f.weight : sum,
       0,
     );
+  const light = factors.filter((f) => !weighty(f));
   const bull = total("bull");
   const bear = total("bear");
   const lead = Math.abs(bull - bear);
@@ -169,18 +178,44 @@ export function Scales({
         </div>
       </div>
       <div className="grid gap-4">
-        {factors.map((f, i) => (
-          <FactorRow
-            key={f.factor}
-            factor={f}
-            evidence={evidence}
-            on={f.counts && !off.has(i)}
-            onToggle={f.counts ? () => toggle(i) : undefined}
-          />
-        ))}
+        {factors.map(
+          (f, i) =>
+            weighty(f) && (
+              <FactorRow
+                key={f.factor}
+                factor={f}
+                evidence={evidence}
+                on={!off.has(i)}
+                onToggle={() => toggle(i)}
+              />
+            ),
+        )}
+        {light.length > 0 && (
+          <details className="group">
+            <summary className="flex list-none items-center justify-between gap-4 card text-body font-medium [&::-webkit-details-marker]:hidden">
+              {light.length === 1
+                ? `1 ${thing} carried no weight`
+                : `${light.length} ${thing}s carried no weight`}
+              <span
+                aria-hidden
+                className="size-2 rotate-45 border-r border-b border-fg transition-transform group-open:-rotate-135"
+              />
+            </summary>
+            <div className="mt-4 grid gap-4">
+              {light.map((f) => (
+                <FactorRow
+                  key={f.factor}
+                  factor={f}
+                  evidence={evidence}
+                  on={false}
+                />
+              ))}
+            </div>
+          </details>
+        )}
         <p className="px-1 text-small text-quiet">
-          Take a factor off the scales to see how much rests on it. This changes
-          only your view, not the published verdict.
+          Take {all ? "an argument" : "a factor"} off the scales to see how much
+          rests on it. This changes only your view, not the published verdict.
         </p>
       </div>
     </div>

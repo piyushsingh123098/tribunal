@@ -1,3 +1,5 @@
+import type { Factor } from "./report";
+
 /** "2026-12-22" as "22 Dec 2026"; anything else ("FY26") as it is. */
 export function day(iso: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
@@ -16,3 +18,7 @@ export const rupees = (n: number) =>
 /** A company's name as people say it, without "Limited". */
 export const shortName = (name: string) =>
   name.replace(/\s+(?:Limited|Ltd\.?)$/i, "");
+
+/** Did the Judge weigh every argument, or only the ones it picked (before v9.3)? */
+export const weighsAll = (factors: Factor[]) =>
+  factors.some((f) => f.argument !== undefined);
