@@ -165,13 +165,17 @@ function markConditions(
 const BANK_FACTS = ["F8", "F11", "F28"];
 const KEY_FACTS = ["F7", "F11", "F15"];
 
-/** The closes, ending with the price on the page if that is a day newer. */
+/**
+ * The last trading day a pack's data covers. Packs made before 26 December 2026
+ * carry the day the data was fetched, which can be a weekend or a holiday.
+ */
+export const tradingDayOf = (asOf: string, closes: { date: string }[]) =>
+  closes.findLast((c) => c.date <= asOf)?.date ?? asOf;
+
+/** The closes, ending with the price on the page. */
 function yearOfCloses(stored: Close[], asOf: string, now: number): Close[] {
   const closes = stored.filter((c) => c.date < asOf);
-  const last = closes.at(-1);
-  // The same price again: the market hasn't opened since that day.
-  if (last && Math.abs(last.close - now) < 0.006) return closes;
-  return last ? [...closes, { date: asOf, close: now }] : [];
+  return closes.length ? [...closes, { date: asOf, close: now }] : [];
 }
 
 function toPriceView(pack: DataPack, stored: Close[]): PriceView | null {
@@ -191,7 +195,7 @@ function toPriceView(pack: DataPack, stored: Close[]): PriceView | null {
   const closes = yearOfCloses(stored, pack.asOf, now);
   return {
     now,
-    date: closes.at(-1)?.date ?? pack.asOf,
+    date: pack.asOf,
     closes,
     trail: [
       ...before("F21", "1 year ago", 0),
@@ -207,7 +211,18 @@ function toPriceView(pack: DataPack, stored: Close[]): PriceView | null {
   };
 }
 
-export function toPackView(pack: DataPack, closes: Close[] = []): PackView {
+/** The pack with everything that carries its date moved to its trading day. */
+function onTradingDay(pack: DataPack, closes: Close[]): DataPack {
+  const asOf = tradingDayOf(pack.asOf, closes);
+  return {
+    ...pack,
+    asOf,
+    facts: pack.facts.map((f) => (f.asOf === pack.asOf ? { ...f, asOf } : f)),
+  };
+}
+
+export function toPackView(stored: DataPack, closes: Close[] = []): PackView {
+  const pack = onTradingDay(stored, closes);
   const facts = pack.facts.map((f): EvidenceItem => ({
     id: f.id,
     kind: "fact",
@@ -287,7 +302,6 @@ export function toReportView(
   if (verdict.kept_stance) delete verdict.borderline;
   return {
     ...toPackView(r.data_pack, closes),
-    asOf: r.as_of ?? r.data_pack.asOf,
     verdict: {
       ...verdict,
       votes: describeVotes({ ...r.judge, borderline: verdict.borderline }),

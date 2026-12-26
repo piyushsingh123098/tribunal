@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { cacheLife, cacheTag } from "next/cache";
 import { InvalidTickerError, TickerNotFoundError } from "@/lib/data/errors";
 import { buildDataPack } from "@/lib/data/pack";
+import { readTradingDay } from "@/lib/data/prices";
 import { normalizeTicker, symbolOf } from "@/lib/data/ticker";
 import type { Database } from "@/lib/db/types";
 import { isDue } from "@/lib/live/due";
@@ -48,18 +49,12 @@ async function readCloses(
   return data;
 }
 
-/** The date of the newest stored data. Null if it can't be read. */
-async function readLatestDate(db: SupabaseClient<Database>, ticker: string) {
-  const { data, error } = await db
-    .from("snapshots")
-    .select("as_of")
-    .eq("ticker", ticker)
-    .order("as_of", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (error) console.error(`db read snapshots: ${error.message}`);
-  return data?.as_of ?? null;
-}
+/** The last trading day in the stored data. Null if it can't be read. */
+const readLatestDate = (db: SupabaseClient<Database>, ticker: string) =>
+  readTradingDay(db, ticker).catch((e: unknown) => {
+    console.error(e);
+    return null;
+  });
 
 /**
  * A stock's newest report, or just its data, read with the publishable key.

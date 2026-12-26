@@ -21,3 +21,19 @@ export async function savePrices(
   if (error) throw new Error(`db upsert price_history: ${error.message}`);
   return rows.length;
 }
+
+/** The last trading day with a stored close. Null if the stock has none. */
+export async function readTradingDay(
+  db: AdminClient,
+  ticker: string,
+): Promise<string | null> {
+  const { data, error } = await db
+    .from("price_history")
+    .select("date")
+    .eq("ticker", ticker)
+    .order("date", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(`db read price_history: ${error.message}`);
+  return data?.date ?? null;
+}

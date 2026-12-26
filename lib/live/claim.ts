@@ -2,6 +2,7 @@ import "server-only";
 import { createHmac } from "node:crypto";
 import { SHOWCASE_TICKERS } from "@/lib/data/showcase";
 import { TickerNotFoundError } from "@/lib/data/errors";
+import { readTradingDay } from "@/lib/data/prices";
 import { symbolOf } from "@/lib/data/ticker";
 import { fetchQuote, istDate } from "@/lib/data/yahoo";
 import type { AdminClient } from "@/lib/db/server";
@@ -29,7 +30,7 @@ export const visitorHash = (ip: string, key: string, now = new Date()) =>
 
 /** The newest report that pages can show, and the newest data's date. */
 async function readStanding(db: AdminClient, ticker: string) {
-  const [report, data] = await Promise.all([
+  const [report, latestData] = await Promise.all([
     db
       .from("reports")
       .select("as_of")
@@ -39,19 +40,13 @@ async function readStanding(db: AdminClient, ticker: string) {
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
-    db
-      .from("snapshots")
-      .select("as_of")
-      .eq("ticker", ticker)
-      .order("as_of", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+    readTradingDay(db, ticker),
   ]);
-  for (const { error } of [report, data])
-    if (error) throw new Error(`db read standing: ${error.message}`);
+  if (report.error)
+    throw new Error(`db read standing: ${report.error.message}`);
   return {
     asOf: report.data?.as_of ?? null,
-    latestData: data.data?.as_of ?? null,
+    latestData,
   };
 }
 

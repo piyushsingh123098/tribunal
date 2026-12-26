@@ -30,7 +30,7 @@ function fakeDb({ report, data }: Standing, claim: object = {}) {
       order: () => q,
       limit: () => q,
       maybeSingle: async () => ({
-        data: date ? { as_of: date } : null,
+        data: date ? { as_of: date, date } : null,
         error: null,
       }),
       update: (row: object) => {

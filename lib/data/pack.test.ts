@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import type { AdminClient } from "@/lib/db/server";
 import type { SnapshotMetrics } from "./ingest";
 import {
   assembleDataPack,
+  buildDataPack,
   classifyFacts,
   FACT_DEFS,
   formatCrore,
@@ -397,5 +399,42 @@ describe("toPromptText", () => {
       /DATA AS OF: 2026-12-14\n\nNOTES\n\[NOTE1\] Bank metrics sourced/,
     );
     expect(text).toContain("[F27] Gross NPA: 1.33% (company filing, Q2 FY27)");
+  });
+});
+
+describe("buildDataPack", () => {
+  /** Answers every query with the table's rows; single-row ones with the first. */
+  const dbWith = (tables: Record<string, object[]>) =>
+    ({
+      from: (table: string) => {
+        const data = tables[table] ?? [];
+        const q = {
+          select: () => q,
+          eq: () => q,
+          order: () => q,
+          limit: () => q,
+          maybeSingle: async () => ({ data: data[0] ?? null, error: null }),
+          then: (done: (v: unknown) => void) => done({ data, error: null }),
+        };
+        return q;
+      },
+    }) as unknown as AdminClient;
+  // Fetched on Saturday 26 December, after the holiday on the 25th.
+  const tables = {
+    stocks: [iex],
+    snapshots: [{ ...snap, as_of: "2026-12-26" }],
+  };
+
+  it("dates the pack by the last trading day, not by the fetch", async () => {
+    const db = dbWith({ ...tables, price_history: [{ date: "2026-12-24" }] });
+    const built = await buildDataPack("IEX", db);
+    expect(built.asOf).toBe("2026-12-24");
+    expect(built.facts.find((f) => f.id === "F1")!.asOf).toBe("2026-12-24");
+    expect(toPromptText(built)).toContain("DATA AS OF: 2026-12-24");
+  });
+
+  it("keeps the fetch date when no closes are stored", async () => {
+    const built = await buildDataPack("IEX", dbWith(tables));
+    expect(built.asOf).toBe("2026-12-26");
   });
 });

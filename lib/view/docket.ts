@@ -4,6 +4,7 @@ import type { Stance } from "@/lib/agents/schemas";
 import { SHOWCASE_SYMBOLS, SHOWCASE_TICKERS } from "@/lib/data/showcase";
 import { publicDb } from "./db";
 import { shortName } from "./format";
+import { tradingDayOf } from "./report";
 
 export type Case = {
   stance: Stance;
@@ -44,7 +45,7 @@ type Row = {
   scores: unknown;
 };
 
-function toCase(r: Row): Case {
+function toCase(r: Row, closes: { date: string }[]): Case {
   const { bull, bear } = r.scores as { bull: number; bear: number };
   return {
     stance: r.stance as Stance,
@@ -53,7 +54,7 @@ function toCase(r: Row): Case {
     ...(r.lean ? { lean: r.lean as Stance } : {}),
     bull,
     bear,
-    asOf: r.as_of ?? "",
+    asOf: r.as_of ? tradingDayOf(r.as_of, closes) : "",
   };
 }
 
@@ -90,7 +91,7 @@ export async function loadDocket(): Promise<Docket | null> {
       ...tickers.map((t) =>
         db
           .from("price_history")
-          .select("close")
+          .select("date, close")
           .eq("ticker", t)
           .gte("date", yearAgo)
           .order("date"),
@@ -114,14 +115,14 @@ export async function loadDocket(): Promise<Docket | null> {
               price: {
                 now: snap.price,
                 change: snap.day_change_pct,
-                asOf: snap.as_of,
+                asOf: tradingDayOf(snap.as_of, year),
               },
             }
           : {}),
         trend: year
           .filter((_, k) => (year.length - 1 - k) % 5 === 0)
           .map((c) => c.close),
-        ...(report ? { verdict: toCase(report) } : {}),
+        ...(report ? { verdict: toCase(report, year) } : {}),
       };
     });
     const tried = entries.filter((e) => e.verdict);

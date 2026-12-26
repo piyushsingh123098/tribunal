@@ -113,14 +113,21 @@ describe("report view", () => {
     ]);
   });
 
-  it("dates the price by its trading day, not by the day it was fetched", () => {
-    const now = toPackView(testPack).price!.now;
-    const { price } = toPackView(testPack, [
+  it("dates a report by its last trading day, not by the day of the fetch", () => {
+    const closes = [
       { date: "2020-01-01", close: 90 },
-      { date: "2020-01-02", close: now },
-    ]);
-    expect(price!.date).toBe("2020-01-02");
-    expect(price!.closes).toHaveLength(2);
+      { date: "2020-01-02", close: 91 },
+      { date: "2099-01-01", close: 92 }, // traded after the report was made
+    ];
+    const v = toReportView({ ...stored, as_of: testPack.asOf }, closes);
+    expect(v.asOf).toBe("2020-01-02");
+    expect(v.price!.date).toBe("2020-01-02");
+    expect(v.price!.closes).toHaveLength(2);
+    expect(v.evidence.F1!.asOf).toBe("2020-01-02");
+    expect(v.evidence.NOTE1!.asOf).toBe("2020-01-02");
+    // A headline keeps its own date, and so does a pack without closes.
+    expect(v.evidence.N1!.asOf).toBe(testPack.news[0]!.date);
+    expect(toPackView(testPack).asOf).toBe(testPack.asOf);
   });
 
   it("puts the heaviest argument first and price-only ones last", () => {

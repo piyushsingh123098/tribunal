@@ -8,6 +8,7 @@ import {
   NOT_APPLICABLE_FOR_FINANCIALS,
   type SnapshotMetricField,
 } from "./ingest";
+import { readTradingDay } from "./prices";
 import { normalizeTicker } from "./ticker";
 import { istDate } from "./yahoo";
 
@@ -770,7 +771,7 @@ export function assembleDataPack(
 
 /** Rows the pack is built from (DB only; never calls external APIs). */
 export async function loadPackRows(ticker: string, db: AdminClient) {
-  const [stock, snapshot, news, banks] = await Promise.all([
+  const [stock, snapshot, news, banks, tradingDay] = await Promise.all([
     db
       .from("stocks")
       .select("ticker, name, sector, industry, is_financial")
@@ -793,6 +794,7 @@ export async function loadPackRows(ticker: string, db: AdminClient) {
       .from("bank_metrics")
       .select("*")
       .order("period_end", { ascending: false }),
+    readTradingDay(db, ticker),
   ]);
   for (const r of [stock, snapshot, news, banks])
     if (r.error) throw new Error(`db: ${r.error.message}`);
@@ -804,7 +806,9 @@ export async function loadPackRows(ticker: string, db: AdminClient) {
     if (!latest.has(b.ticker)) latest.set(b.ticker, b);
   return {
     stock: stock.data,
-    snapshot: snapshot.data,
+    // A snapshot is stored under the day it was fetched. What it holds dates from
+    // the last trading day: on a weekend or holiday that is an earlier one.
+    snapshot: { ...snapshot.data, as_of: tradingDay ?? snapshot.data.as_of },
     news: news.data ?? [],
     bank: latest.get(ticker) ?? null,
     peerBanks: [...latest.values()].filter((b) => b.ticker !== ticker),
