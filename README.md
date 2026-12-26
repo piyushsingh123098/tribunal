@@ -1,17 +1,99 @@
 # Tribunal
 
-AI equity research for Indian stocks (NSE): Bull, Bear and Judge agents debate a stock
-from a numbered data pack. Educational research tool, not investment advice.
+**Every Indian stock gets a trial.** A Bull argues for it, a Bear argues against it, and a Judge decides. All three are AI agents, and every claim they make can be checked against the evidence.
 
-## Setup
+### [Open the live site](https://tribunal-drab-rho.vercel.app) · [A finished trial](https://tribunal-drab-rho.vercel.app/stock/IEX) · [How it works](https://tribunal-drab-rho.vercel.app/method)
 
-1. `pnpm install`
-2. Copy `.env.example` to `.env.local` and fill in every value.
-3. `pnpm dev`
+[![Tribunal's home page, with today's case and its verdict](docs/images/home.webp)](https://tribunal-drab-rho.vercel.app)
 
-Scripts: `dev`, `build`, `lint`, `typecheck`, `test`, `format`. Phase guides live in `docs/`.
+> Educational research tool, not investment advice. Verdicts are only ever Favourable, Neutral or Cautious.
 
-## Data (Phase 1)
+## Why it's different
+
+- **The model never decides alone.** The Judge weighs each argument from 0 to 3. Code adds up the weights and sets the verdict and its confidence.
+- **Every claim has a source.** Agents see only a numbered data pack (`F7`, `N2`) and must cite it. Click any ID to see the value, its source and its date.
+- **Mistakes are shown, not hidden.** What still fails a check after one redo is marked as unverified on the page.
+- **You can watch.** A live trial streams each argument, check and redo as it happens.
+- **It costs nothing to run.** Everything fits in free tiers.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Y[Yahoo Finance] --> I
+  G[Google News] --> I
+  B[Bank filings] --> DB
+  I[Evening ingest<br/>GitHub Actions] --> DB[(Supabase<br/>Postgres)]
+  DB --> P[Numbered<br/>data pack]
+  subgraph T [Trial: GitHub Actions]
+    P --> O[Bull and Bear<br/>openings] --> R[Rebuttals] --> J[Judge weighs<br/>every argument] --> C[Code sets<br/>the verdict]
+  end
+  T -- report and live events --> DB
+  DB -- pages, Realtime --> W[Next.js<br/>on Vercel]
+  W -- Convene the tribunal --> T
+```
+
+Trials run in GitHub Actions because they can take longer than Vercel's free 300 seconds ([decision record](docs/adr/001-live-runs.md)). The models are Groq's gpt-oss-120b first and Gemini as the fallback.
+
+## How verification works
+
+![The Judge's weight on each argument, with its evidence IDs](docs/images/weights.webp)
+
+Each answer is checked before the next step. If it fails, that agent gets one redo with the reason.
+
+| Check       | What must hold                                                             |
+| ----------- | -------------------------------------------------------------------------- |
+| Citations   | Every ID exists in the data pack. An argument left without one is dropped. |
+| Numbers     | Every number matches a fact, a cited headline or a note.                   |
+| Comparisons | "A is above B" is true for today's values.                                 |
+| News        | A second, smaller model confirms that the headline supports the claim.     |
+| Wording     | No trading advice, no price targets, no "cheap" or "elite" without data.   |
+| Votes       | A close call goes to three Judge votes. A split is marked as borderline.   |
+
+In the [latest eval](evals/results/2026-12-25.md) (5 stocks, 25 answers), 12 answers were sent back, 1 unverified number was left and flagged, and no advice wording got through. The full rules are in [ENGINE.md](evals/ENGINE.md).
+
+## Stack
+
+Next.js 16, React 19, TypeScript (strict), Tailwind 4 · Supabase (Postgres, Realtime, row-level security) · Groq and Gemini · GitHub Actions · Vercel · Vitest and Playwright
+
+Mobile PageSpeed, 26 December 2026: 100 on the home page and on a report, for performance, accessibility, best practices and SEO.
+
+## Free-tier limits
+
+- **Live trials:** 3 a day in total, 2 per visitor, one at a time.
+- **Reports:** 15 showcase stocks, 3 or 4 refreshed each weekday, so each is about a week old at most.
+- **Prices:** updated on weekday evenings, not live.
+- **Groq:** 200,000 tokens a day. A report takes about 48,000, part of it on Gemini.
+
+## Known limits
+
+- **Verdicts can vary between runs.** Three IEX runs on the same data agreed, but two were decided 2 votes to 1.
+- **No peer, history or cash-flow data**, so a valuation is judged only against the company's own figures.
+- **More arguments can outweigh stronger ones**, because the weights are summed.
+- **A verdict can lag.** A refresh that isn't clear keeps the old stance and shows the new lean beside it.
+- **Some checks use a small model**, which is sometimes wrong.
+
+The [full list](evals/ENGINE.md#known-limits) has the evidence for each.
+
+## Run it locally
+
+Needs Node 22 or 24, pnpm, and free Supabase, Groq and Gemini accounts.
+
+```bash
+pnpm install
+cp .env.example .env.local   # then fill in the Supabase, Groq and Gemini values
+pnpm exec supabase link      # choose your own Supabase project
+pnpm db:push                 # create the tables
+pnpm ingest                  # fetch the 15 showcase stocks
+pnpm import:banks            # add the bank figures from company filings
+pnpm tribunal --ticker IEX   # hold one trial in the terminal
+pnpm dev                     # http://localhost:3000
+```
+
+No keys? `pnpm smoke` builds the site on sample data and tests it in Chrome.
+
+<details>
+<summary>All commands</summary>
 
 - `pnpm ingest` ingests all showcase stocks; `pnpm ingest --ticker IEX`, `--force` to re-fetch.
 - `pnpm db:push` applies migrations to the linked Supabase project; `pnpm db:types` regenerates `lib/db/types.ts`.
@@ -24,3 +106,5 @@ Scripts: `dev`, `build`, `lint`, `typecheck`, `test`, `format`. Phase guides liv
 - `pnpm smoke` builds the site against a stand-in database (`tests/smoke/db.json`, public rows only) and opens it in Chrome at 390 and 1440 px, as CI does. It needs no keys and calls no models. It leaves that data in `.next`, so run `pnpm build` before `pnpm start`. `pnpm smoke:data` copies fresh rows; do that when the report format changes.
 - Dev only: `GET /api/pack/IEX` returns the data pack the agents read.
 - Units: percentages are stored as decimals (0.18 = 18%), money in INR, missing data is `null`.
+
+</details>
