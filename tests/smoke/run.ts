@@ -18,10 +18,11 @@ const env: NodeJS.ProcessEnv = {
   NEXT_PUBLIC_SUPABASE_URL: `http://localhost:${DB_PORT}`,
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_smoke-not-a-secret",
   SUPABASE_SECRET_KEY: "sb_secret_smoke-not-a-secret",
-  GROQ_API_KEY: "smoke",
-  GEMINI_API_KEY: "smoke",
-  TELEGRAM_BOT_TOKEN: "smoke",
-  TELEGRAM_CHAT_ID: "0",
+  // Empty: the web app must build and start without the jobs' keys.
+  GROQ_API_KEY: "",
+  GEMINI_API_KEY: "",
+  TELEGRAM_BOT_TOKEN: "",
+  TELEGRAM_CHAT_ID: "",
   // Empty, so that no live trial can be started.
   GITHUB_DISPATCH_TOKEN: "",
   GITHUB_REPO: "",

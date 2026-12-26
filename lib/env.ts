@@ -8,18 +8,15 @@ import { publicSchema } from "./env.public";
  * fails the build thanks to `server-only`. Scripts run under tsx with
  * `--conditions=react-server` so the same guard resolves to a no-op there.
  *
- * Validation is lazy but cached: the app validates everything at startup via
- * instrumentation.ts (`getServerEnv()`), while jobs that only touch the DB
- * (e.g. the ingest cron) validate just the Supabase subset they need.
+ * Validation is lazy but cached: the web app validates what it uses at startup
+ * via instrumentation.ts (`getServerEnv()`). It never calls a model, so the
+ * provider keys are asked for only by the jobs that do (`getLlmEnv()`), and
+ * jobs that only touch the DB validate just the Supabase subset.
  */
 export const serverSchema = publicSchema.extend({
-  GROQ_API_KEY: z.string().min(1),
-  GEMINI_API_KEY: z.string().min(1),
   SUPABASE_SECRET_KEY: z
     .string()
     .startsWith("sb_secret_", "must start with sb_secret_"),
-  TELEGRAM_BOT_TOKEN: z.string().min(1),
-  TELEGRAM_CHAT_ID: z.string().regex(/^-?\d+$/, "must be a numeric chat id"),
 });
 
 export const supabaseAdminSchema = serverSchema.pick({
@@ -27,9 +24,9 @@ export const supabaseAdminSchema = serverSchema.pick({
   SUPABASE_SECRET_KEY: true,
 });
 
-export const llmSchema = serverSchema.pick({
-  GROQ_API_KEY: true,
-  GEMINI_API_KEY: true,
+export const llmSchema = z.object({
+  GROQ_API_KEY: z.string().min(1),
+  GEMINI_API_KEY: z.string().min(1),
 });
 
 export type LlmEnv = z.infer<typeof llmSchema>;
@@ -40,7 +37,7 @@ let serverEnv: ServerEnv | undefined;
 let supabaseAdminEnv: SupabaseAdminEnv | undefined;
 let llmEnv: LlmEnv | undefined;
 
-/** Every server variable. Throws EnvValidationError naming each bad one. */
+/** What the web app needs. Throws EnvValidationError naming each bad one. */
 export function getServerEnv(): ServerEnv {
   serverEnv ??= parseEnv(serverSchema, process.env);
   return serverEnv;
