@@ -182,7 +182,7 @@ export function Debate({
           v.
         </p>
         <div
-          className={`${statue} right-[4%] w-[30%] max-w-30 md:max-w-62 md:right-[12%] ${closer ? "-translate-x-[24%]" : ""} ${side === "bull" ? "max-md:opacity-35" : ""}`}
+          className={`${statue} right-[4%] w-[30%] max-w-30 md:right-[12%] md:max-w-62 ${closer ? "-translate-x-[24%]" : ""} ${side === "bull" ? "max-md:opacity-35" : ""}`}
         >
           {bear}
         </div>
