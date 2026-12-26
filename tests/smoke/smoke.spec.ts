@@ -87,7 +87,10 @@ test("an unknown address gives the 404 page", async ({ page }) => {
 });
 
 test("a stock that can't exist says so", async ({ page }) => {
-  await page.goto("/stock/@@@");
+  const res = await page.goto("/stock/@@@");
+  expect(res?.status()).toBe(404);
+  expect((await page.request.get("/stock/%E0%A4%A")).status()).toBe(404);
+  expect((await page.request.get("/stock/M%26M")).status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
     "can't be an NSE symbol",
   );
