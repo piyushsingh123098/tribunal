@@ -101,6 +101,9 @@ describe("query building", () => {
       "Indian Energy Exchange",
     );
     expect(companyQueryName("Jyothy Labs Ltd.")).toBe("Jyothy Labs");
+    expect(companyQueryName("Dixon Technologies (India) Limited")).toBe(
+      "Dixon Technologies",
+    );
     expect(googleNewsUrl("Larsen & Toubro Limited")).toBe(
       "https://news.google.com/rss/search?q=%22Larsen%20%26%20Toubro%22%20stock%20OR%20shares&hl=en-IN&gl=IN&ceid=IN:en",
     );

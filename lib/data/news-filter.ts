@@ -45,25 +45,54 @@ export const COMPANY_RULES: Record<string, CompanyRule> = {
   INDIAMART: { aliases: ["IndiaMART", "Indiamart"] },
   JYOTHYLAB: { aliases: ["Jyothy"] },
   DMART: { aliases: ["DMart", "D-Mart", "DMART", "Avenue Supermarts"] },
+  // Off the docket: stocks the media call by a name that isn't in their own.
+  TITAN: {
+    aliases: ["Titan"],
+    // Unrelated companies, among them a Greek cement maker.
+    exclude: [/Titan (Group|Cement|Biotech|Intech|Securities|America)/gi],
+  },
+  SBIN: {
+    aliases: ["SBI", "State Bank of India"],
+    exclude: [/SBI (Life|Cards?|Mutual Fund|MF|Funds|Securities|General)/gi],
+  },
+  SUNPHARMA: {
+    aliases: ["Sun Pharma", "Sun Pharmaceutical"],
+    exclude: [/Sun Pharma Advanced/gi],
+  },
+  BHARTIARTL: { aliases: ["Bharti Airtel", "Airtel"] },
+  HINDUNILVR: { aliases: ["Hindustan Unilever", "HUL"] },
+  KOTAKBANK: { aliases: ["Kotak Mahindra Bank", "Kotak Bank"] },
+  "M&M": { aliases: ["M&M", "Mahindra & Mahindra", "Mahindra and Mahindra"] },
 };
 
 /** Quote pages and SEO price pages: no news content. */
 const LISTING_PAGE =
-  /share price today|stock price today|(share|stock) price,? live|live (nse|bse|chart)|price chart|stock price (&|and) (chart|data)|fundamentals (&|and) ratios|forecast (&|and) analyst predictions|price prediction|stock prediction|company profile|price, news, quote|bonus shares: check|stock splits: check|share price target|(share|stock) price\s*$/i;
+  /share price today|stock price today|(share|stock) price,? live|live (nse|bse|chart)|price chart|stock price (&|and) (chart|data)|fundamentals (&|and) ratios|forecast (&|and) analyst predictions|price prediction|stock prediction|company profile|price, news, quote|bonus shares: check|stock splits?: (check|\d)|share price target|(share|stock) price\s*$|market cap\s*[–—-]\s*(nse|bse)|financials: income statement|google finance|stock forecasts?\s*$|[–—-] stock analysis\s*$|share price analysis \d{4}/i;
 
 /** Multi-stock tip lists and trading calls. */
 const TIP_LIST =
-  /stocks? to (buy|watch|trade)|stocks in news|which stocks should|hold or sell these stocks|top picks|stock picks|multibagger|stock ideas|stock of the day|buy,? sell or hold|trade spotlight|stocks radar|top gainers (&|and) losers|names \d+ [\w ]*(stocks|picks)/i;
+  /stocks? to (buy|watch|trade)|stocks in news|which stocks should|hold or sell these stocks|top picks|stock picks|multibagger|stock ideas|stock of the day|buy,? sell or hold|trade spotlight|stocks radar|top gainers (&|and) losers|stocks showing|tech query|names \d+ [\w ]*(stocks|picks)/i;
 
 /** Price-move pages. Both directions, so the filter doesn't skew bullish or bearish. */
 const PRICE_PAGE = /(share|stock) price/i;
 const PRICE_MOVE =
   /\b(rises?|rising|falls?|falling|gains?|gaining|today|live)\b/i;
 const PRICE_STREAK = /52[- ]week (low|high) streak/i;
+/** Daily "X slides Monday, underperforms market" and weekly recap pages. */
+const PRICE_RECAP =
+  /\b(out|under)performs (the )?(market|competitors|sector)\b|to day['’]s (high|low) of|\bkey factors driving\b|\bamid broader market (weakness|strength)\b/i;
+
+/** Option trades and chart patterns: about the share's trading, not the business. */
+const TRADING_SIGNAL =
+  /\b(put|call) contracts\b|\bRs [\d,]+ (puts|calls)\b|\bstrike price\b|\bopen interest\b|\bF&O buildup\b|\bmarubozu\b|\bRSI\b|\b\d+[- ](day )?(DMAs?|EMAs?)\b|\bmoving averages?\b|\b(golden|death) cross\b|\bbullish chart\b|\btrendline\b|\btechnicals\b|\btechnical (analysis|momentum|shifts?|signals?|view|weakness|strength|setbacks?|resistance|trends?|indicators?)\b/i;
 
 /** Analyst calls. "targets 15% store expansion" is a company goal, so it stays. */
 const ANALYST_OPINION =
-  /\btarget\b|\btargets\b(?! \d)|(top|preferred) picks|undervalued|overvalued|buy or sell|should you buy|worth it/i;
+  /\btarget\b|\btargets\b(?! \d)|(top|preferred) picks|undervalued|overvalued|buy or sell|should you buy|worth it|\b(upside|downside)\b|\bstock rating\b/i;
+
+/** Share ratings by brokers and rating sites. Credit ratings (Baa3, AA+) stay. */
+const SHARE_RATING =
+  /\brated (strong )?(buy|sell|hold)\b|\b(up|down)grade[sd]?\b.*\bto ['‘"]?(strong )?(buy|sell|hold|neutral|(out|under)perform|(over|under)weight)\b|\b(up|down)grade[sd]?\b.*\bto (['‘"](reduce|add|accumulate)|(reduce|add|accumulate) rating)\b|\b(retains?|reiterates?|maintains?) ['‘"]?(buy|sell|hold)\b/i;
 
 /** Someone's view of the share's worth: an opinion, not news about the business. */
 const VALUATION_OPINION =
@@ -81,6 +110,7 @@ export type DropReason =
   | "listing_page"
   | "tip_list"
   | "price_move"
+  | "trading_signal"
   | "analyst_opinion"
   | "sector_roundup"
   | "not_about_company";
@@ -89,20 +119,45 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 function aliasRegex(alias: string): RegExp {
   const caseSensitive = alias.length <= 5 && alias === alias.toUpperCase();
-  // Letter/digit boundaries so "L&T" and "D-Mart" work and "RIL" doesn't match "April".
+  return wordRegex(alias, caseSensitive ? "u" : "iu");
+}
+
+/** Letter/digit boundaries so "L&T" and "D-Mart" work and "RIL" doesn't match "April". */
+function wordRegex(word: string, flags: "u" | "iu"): RegExp {
   return new RegExp(
-    `(?<![\\p{L}\\p{N}])${escapeRe(alias)}(?![\\p{L}\\p{N}])`,
-    caseSensitive ? "u" : "iu",
+    `(?<![\\p{L}\\p{N}])${escapeRe(word)}(?![\\p{L}\\p{N}])`,
+    flags,
   );
 }
 
-/** Company name as the media write it: legal suffixes dropped. */
-function shortName(name: string): string {
+/** Company name as the media write it: "(India)" and legal suffixes dropped. */
+export function shortName(name: string): string {
   return name
-    .replace(/\s+(limited|ltd\.?)$/i, "")
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/\s+(limited|ltd\.?)\s*$/i, "")
     .replace(/\s+/g, " ")
     .trim();
 }
+
+/** Matchers for a company without a rule: its name, its symbol, its brand. */
+function defaultNames(symbol: string, name?: string | null): RegExp[] {
+  const short = name ? shortName(name) : "";
+  const byName = short ? [aliasRegex(short)] : [];
+  // A symbol that is a word of the name ("DIXON", Dixon Technologies) is what
+  // the media call the company. It may be an ordinary word too ("persistent"),
+  // so only with a capital.
+  const brand = short
+    .split(" ")
+    .find((w) => w.toUpperCase() === symbol.toUpperCase());
+  if (!brand) return [...byName, aliasRegex(symbol)];
+  return [
+    ...byName,
+    ...[brand, brand.toUpperCase()].map((w) => wordRegex(w, "u")),
+  ];
+}
+
+/** "X pledges shares to Bajaj Finance" is about X; the lender is a bystander. */
+const PLEDGED_TO = /(\bpledge[sd]?\b.*\bshares) to .*/i;
 
 /** Why a headline is not useful for this stock, or null if it is relevant. */
 export function irrelevanceReason(
@@ -113,20 +168,24 @@ export function irrelevanceReason(
   if (TIP_LIST.test(headline)) return "tip_list";
   if (
     PRICE_STREAK.test(headline) ||
+    PRICE_RECAP.test(headline) ||
     (PRICE_PAGE.test(headline) && PRICE_MOVE.test(headline))
   )
     return "price_move";
-  if (ANALYST_OPINION.test(headline) || isValuationOpinion(headline))
+  if (
+    ANALYST_OPINION.test(headline) ||
+    SHARE_RATING.test(headline) ||
+    isValuationOpinion(headline)
+  )
     return "analyst_opinion";
+  if (TRADING_SIGNAL.test(headline)) return "trading_signal";
   const rule = COMPANY_RULES[company.symbol];
-  const aliases = rule?.aliases ?? [
-    company.symbol,
-    ...(company.name ? [shortName(company.name)] : []),
-  ];
-  let text = headline;
+  const matchers =
+    rule?.aliases.map(aliasRegex) ?? defaultNames(company.symbol, company.name);
+  let text = headline.replace(PLEDGED_TO, "$1");
   for (const ex of rule?.exclude ?? [])
     text = text.replace(ex, (m) => " ".repeat(m.length)); // keep positions
-  const names = (t: string) => aliases.some((a) => aliasRegex(a).test(t));
+  const names = (t: string) => matchers.some((re) => re.test(t));
   if (!names(text)) return "not_about_company";
   return ROUNDUP.test(headline) && !names(text.slice(0, ROUNDUP_NAME_WITHIN))
     ? "sector_roundup"

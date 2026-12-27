@@ -323,6 +323,158 @@ describe("irrelevanceReason (real headlines)", () => {
   });
 });
 
+// Real headlines for stocks off the docket and pages the filter used to keep (Dec 2026).
+describe("irrelevanceReason: any NSE stock", () => {
+  const names: Record<string, string> = {
+    TITAN: "Titan Company Limited",
+    DIXON: "Dixon Technologies (India) Limited",
+    BAJFINANCE: "Bajaj Finance Limited",
+    PERSISTENT: "Persistent Systems Limited",
+    PRAJIND: "Praj Industries Limited",
+    CERA: "Cera Sanitaryware Limited",
+    SUNPHARMA: "Sun Pharmaceutical Industries Limited",
+    SBIN: "State Bank of India",
+    KOTAKBANK: "Kotak Mahindra Bank Limited",
+    TATASTEEL: "Tata Steel Limited",
+  };
+  const reason = (symbol: string, headline: string) =>
+    irrelevanceReason(headline, { symbol, name: names[symbol] });
+
+  it.each([
+    ["TITAN", "Titan shares slips as ₹2,500 cr debt issue in focus"],
+    [
+      "TITAN",
+      "Titan Company allots ₹2,275 crore NCDs on private placement basis",
+    ],
+    [
+      "DIXON",
+      "Dixon Technologies seeks approval for director appointments via postal ballot",
+    ],
+    [
+      "DIXON",
+      "Kaynes Technology Shares Rise 6%, Dixon And SRF Fall After India Announces Import Measures",
+    ],
+    [
+      "CERA",
+      "Cera Sanitaryware Q2FY27 Results: Revenue up 27%, margin dips to 12.2%",
+    ],
+    [
+      "SUNPHARMA",
+      "Sun Pharma closes $11.75 Bn Organon buyout, eyes $350 Mn in synergies over 4 years",
+    ],
+    ["KOTAKBANK", "Kotak Bank outage hits Net banking, UPI, apps & ATMs"],
+    [
+      "BAJFINANCE",
+      "Bajaj Finance raises FY27 AUM growth guidance to 26-28% on rising demand",
+    ],
+    [
+      "LT",
+      "L&T jumps over 2% on ₹2,500 crore battery storage project win in Gujarat",
+    ],
+    [
+      "ICICIBANK",
+      "IBN: Moody's assigns ICICI Bank a first-time Baa3.xg XG Issuer rating",
+    ],
+    // Made up, to keep the patterns from reaching too far.
+    ["SUNPHARMA", "EMA approves Sun Pharma psoriasis drug"],
+    ["LT", "L&T upgrades Hazira plant to reduce emissions"],
+    ["LT", "L&T puts defence contracts at the centre of its plan"],
+    ["HDFCBANK", "HDFC Bank says technical glitch in UPI resolved"],
+    ["HDFCBANK", "Moody's upgrades HDFC Bank to Baa2"],
+  ])("keeps %s: %s", (symbol, headline) =>
+    expect(reason(symbol, headline)).toBeNull(),
+  );
+
+  it.each([
+    [
+      "DIXON",
+      "Rs 12,000 Puts — 3.9% Below Current Price — Draw 2,161 Contracts on Dixon Technologies (India) Ltd",
+      "trading_signal",
+    ],
+    [
+      "DIXON",
+      "Dixon Technologies (India) Ltd: Technical Momentum Shifts Amid Mixed Indicator Signals",
+      "trading_signal",
+    ],
+    [
+      "TCS",
+      "5042 Call Contracts Traded on Tata Consultancy Services Ltd. as Stock Holds Near Rs 2600 Strike",
+      "trading_signal",
+    ],
+    [
+      "CAMS",
+      "Computer Age Management Services - Positive Breakout: These 7 stocks close above their 200 DMA",
+      "trading_signal",
+    ],
+    [
+      "LT",
+      "Larsen & Toubro Ltd Sees Significant Open Interest Surge Amid Narrow Price Range",
+      "trading_signal",
+    ],
+    ["PRAJIND", "Praj Industries Ltd is Rated Sell", "analyst_opinion"],
+    ["TCS", "Tata Consultancy Services Ltd. is Rated Buy", "analyst_opinion"],
+    [
+      "CERA",
+      "Cera Sanitaryware Ltd Upgraded to Hold on Technical and Valuation Improvements",
+      "analyst_opinion",
+    ],
+    [
+      "TCS",
+      "CLSA Downgrades Tata Consultancy Services to Reduce Rating",
+      "analyst_opinion",
+    ],
+    [
+      "DIXON",
+      "Dixon, Syrma SGS, Avalon Tech shares: Why Emkay retains 'Buy' after Chennai plant visits",
+      "analyst_opinion",
+    ],
+    [
+      "LT",
+      "Larsen & Toubro climbs Wednesday, outperforms market",
+      "price_move",
+    ],
+    ["LT", "Larsen & Toubro slides Monday, underperforms market", "price_move"],
+    [
+      "TITAN",
+      "Titan Company Ltd Gains 2.64%: 4 Key Factors Driving the Week’s Momentum",
+      "price_move",
+    ],
+    ["TITAN", "Titan Company Limited Market Cap – NSE:TITAN", "listing_page"],
+    [
+      "DIXON",
+      "Dixon Technologies (India) Ltd (DIXON) Financials: Income Statement, Balance Sheet and Cash Flow",
+      "listing_page",
+    ],
+    [
+      "TITAN",
+      "Infosys and TITAN Group Sign Long-Term AI and Digital Transformation Agreement",
+      "not_about_company",
+    ],
+    [
+      "BAJFINANCE",
+      "NCC promoter Sirisha Projects pledges 55 lakh shares to Bajaj Finance",
+      "not_about_company",
+    ],
+    ["SBIN", "SBI Life premium income rises 12%", "not_about_company"],
+    // An ordinary word in lower case, and a group name, are not the company.
+    ["PERSISTENT", "Rupee under persistent pressure", "not_about_company"],
+    [
+      "TATASTEEL",
+      "Tata Motors to split into two companies",
+      "not_about_company",
+    ],
+  ])("drops %s: %s → %s", (symbol, headline, expected) =>
+    expect(reason(symbol, headline)).toBe(expected),
+  );
+
+  it("keeps a pledge for the company whose shares are pledged", () => {
+    const h =
+      "Smiti Holding pledges 4.03 Cr Asian Paints shares to Bajaj Finance";
+    expect(reason("ASIANPAINT", h)).toBeNull();
+    expect(reason("BAJFINANCE", h)).toBe("not_about_company");
+  });
+});
+
 describe("near-duplicates", () => {
   const d = (iso: string) => new Date(iso);
 

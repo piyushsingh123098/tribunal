@@ -2,14 +2,14 @@ import type { AdminClient } from "@/lib/db/server";
 import type { Database } from "@/lib/db/types";
 import { isBankMetricsStale, type BankMetricField } from "./banks";
 import type { QualityFlag, QualityReason } from "./bounds";
-import { isValuationOpinion } from "./news-filter";
+import { irrelevanceReason } from "./news-filter";
 import { TickerNotFoundError } from "./errors";
 import {
   NOT_APPLICABLE_FOR_FINANCIALS,
   type SnapshotMetricField,
 } from "./ingest";
 import { readTradingDay } from "./prices";
-import { normalizeTicker } from "./ticker";
+import { normalizeTicker, symbolOf } from "./ticker";
 import { istDate } from "./yahoo";
 
 type StockRow = Database["public"]["Tables"]["stocks"]["Row"];
@@ -493,7 +493,7 @@ export const FACT_DEFS: readonly FactDef[] = [
 
 export const MAX_PACK_NEWS = 15;
 /** Extra rows to load so headlines left out of the pack get replaced. */
-const SPARE_NEWS = 10;
+const SPARE_NEWS = 45;
 
 export const NOTE_BANK_METRICS_UNAVAILABLE =
   "Financial company: bank-specific metrics (NPA, NIM, CASA, capital adequacy) are unavailable. Treat balance-sheet analysis as limited.";
@@ -742,9 +742,10 @@ export function assembleDataPack(
       notes.push(noteOneOff(period, revenue, earnings));
   }
 
+  const company = { symbol: symbolOf(stock.ticker), name: stock.name };
   const newsItems: NewsItem[] = news
-    // Opinions on the share's worth; the rows stay in the database.
-    .filter((n) => !isValuationOpinion(n.headline))
+    // Stored under older rules, perhaps; the rows stay in the database.
+    .filter((n) => !irrelevanceReason(n.headline, company))
     .sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at))
     .slice(0, MAX_PACK_NEWS)
     .map((n, i) => ({

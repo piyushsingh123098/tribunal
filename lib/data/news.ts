@@ -5,6 +5,7 @@ import {
   collapseNearDuplicates,
   irrelevanceReason,
   isNearDuplicate,
+  shortName,
 } from "./news-filter";
 import { withRetry } from "./retry";
 
@@ -32,10 +33,7 @@ export const NEWS_MAX_ITEMS = 25;
 
 /** Drop legal suffixes so the exact-phrase query matches how media name the company. */
 export function companyQueryName(name: string): string {
-  return name
-    .replace(/\s+(limited|ltd\.?)$/i, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  return shortName(name);
 }
 
 export function googleNewsUrl(companyName: string): string {
