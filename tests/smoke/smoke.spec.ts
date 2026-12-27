@@ -174,6 +174,8 @@ test("a trial says how long it takes, before and while it is on", async ({
 test("the arena makes way for news, and comes back in a long gap", async ({
   page,
 }) => {
+  // It waits out a real gap of 15 seconds.
+  test.slow();
   const event = (seq: number, event: object) => ({
     seq,
     event,

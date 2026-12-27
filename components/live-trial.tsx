@@ -472,7 +472,7 @@ export function LiveTrial({
             />
           )}
           {!saved && !broken && (
-            <p className="flex gap-4 text-small">
+            <p className="flex gap-4 text-small whitespace-nowrap">
               {judging && (
                 <a href="#judge" className="underline underline-offset-4">
                   Go to the Judge
@@ -484,7 +484,7 @@ export function LiveTrial({
                   onClick={watch}
                   className="underline underline-offset-4"
                 >
-                  Watch the court
+                  Watch<span className="max-md:sr-only"> the court</span>
                 </button>
               )}
             </p>
