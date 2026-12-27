@@ -1,3 +1,4 @@
+import { CONTACT } from "@/lib/site";
 import { CourtLink } from "./court-link";
 
 const ART = [
@@ -49,13 +50,31 @@ export function SiteFooter() {
             </CourtLink>
           </li>
           <li>
-            <a
-              href="https://github.com/piyushsingh123098/tribunal"
-              className={link}
-            >
+            <a href={CONTACT.code} className={link}>
               Code on GitHub
             </a>
           </li>
+          <li>
+            <CourtLink href="/privacy" title="Privacy" className={link}>
+              Privacy
+            </CourtLink>
+          </li>
+          <li>
+            <CourtLink href="/terms" title="Terms" className={link}>
+              Terms
+            </CourtLink>
+          </li>
+          <li className="mt-3 text-quiet">Contact</li>
+          {[
+            ["GitHub", CONTACT.github],
+            ["LinkedIn", CONTACT.linkedin],
+          ].map(([text, href]) => (
+            <li key={text}>
+              <a href={href} className={link}>
+                {text}
+              </a>
+            </li>
+          ))}
         </ul>
         <div className="text-quiet">
           <p>Sculptures, all in the public domain (CC0):</p>

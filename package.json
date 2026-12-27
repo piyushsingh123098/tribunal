@@ -11,7 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "smoke": "tsx tests/smoke/run.ts",
-    "smoke:data": "tsx scripts/smoke-data.ts",
+    "smoke:data": "tsx --conditions=react-server scripts/smoke-data.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "ingest": "tsx --conditions=react-server scripts/ingest.ts",
@@ -36,6 +36,7 @@
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
+    "@vercel/analytics": "^2.0.1",
     "cmdk": "^1.1.1",
     "fast-xml-parser": "^5.12.1",
     "next": "16.5.1",

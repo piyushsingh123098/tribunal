@@ -18,6 +18,8 @@ export type Convened =
   | { state: "busy"; symbol: string }
   | { state: "visitor_limit" | "day_limit"; limit: number }
   | { state: "no_such_stock" }
+  /** More requests in a minute than a person makes. */
+  | { state: "too_fast" }
   | { state: "closed" };
 
 export type Limits = { perVisitor: number; perDay: number };

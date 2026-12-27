@@ -5,7 +5,11 @@ import { SearchField } from "@/components/search";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 
-export const metadata: Metadata = { title: "Page not found, Tribunal" };
+export const metadata: Metadata = {
+  title: "Page not found, Tribunal",
+  description:
+    "This address isn't in the court's records. Look up any NSE stock, or go back to the docket.",
+};
 
 export default function NotFound() {
   return (

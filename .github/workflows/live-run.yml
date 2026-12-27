@@ -16,23 +16,28 @@ jobs:
   trial:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    env:
-      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
-      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      # The site's address, to refresh its pages. Not a secret.
-      SITE_URL: ${{ vars.SITE_URL }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Trial
-        # The input goes through an env var, never into the script itself.
+        # The input goes through an env var, never into the script itself. It is
+        # an id: the symbol comes from the database, which only holds valid ones.
         env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # The site's address, to refresh its pages. Not a secret.
+          SITE_URL: ${{ vars.SITE_URL }}
           RUN_ID: ${{ inputs.run }}
-        run: pnpm live:run --run "$RUN_ID"
+        run: |
+          id='^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+          if [[ ! "$RUN_ID" =~ $id ]]; then echo "Not a run id"; exit 1; fi
+          pnpm live:run --run "$RUN_ID"

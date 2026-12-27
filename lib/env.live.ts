@@ -15,6 +15,8 @@ export const liveSchema = z.object({
     .optional(),
   /** "local" starts the job on this computer instead. The default in development. */
   LIVE_RUNS: z.enum(["github", "local"]).optional(),
+  /** Keys the hashes of visitors' addresses. */
+  VISITOR_HASH_SALT: z.string().min(32).optional(),
   LIVE_RUNS_PER_DAY: count(3),
   LIVE_RUNS_PER_VISITOR: count(2),
 });

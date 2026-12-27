@@ -39,9 +39,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const page = await loadStock((await params).symbol);
   if (page.kind === "unknown") return { title: "Not a stock, Tribunal" };
   // Pages without data have nothing to find, and there are endlessly many.
-  if (page.kind === "new" || page.kind === "offline")
+  if (page.kind === "new")
     return {
-      title: page.kind === "new" ? `${page.symbol}, Tribunal` : "Tribunal",
+      title: `${page.symbol}, Tribunal`,
+      description: `${page.symbol} hasn't been before this court. Start its first trial and watch a Bull and a Bear argue. Educational research tool, not investment advice.`,
+      robots: { index: false },
+    };
+  if (page.kind === "offline")
+    return {
+      title: "Records out of reach, Tribunal",
+      description:
+        "The database didn't answer. It usually comes back within a minute.",
       robots: { index: false },
     };
   const { name, symbol } = page.kind === "report" ? page.report : page.pack;

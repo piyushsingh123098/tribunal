@@ -1,11 +1,11 @@
 /**
  * Copies a few public rows into tests/smoke/db.json, which the smoke tests'
- * stand-in database serves. Reads with the publishable key, like any visitor.
+ * stand-in database serves. Reads with the secret key and changes nothing.
  *
  *   pnpm smoke:data
  */
 import { existsSync, writeFileSync } from "node:fs";
-import { getPublicEnv } from "@/lib/env.public";
+import { getSupabaseAdminEnv } from "@/lib/env";
 import type { Row } from "@/tests/smoke/db";
 
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
@@ -15,12 +15,12 @@ const DATA_ONLY = "TCS.NS";
 const BOTH = `in.(${REPORT},${DATA_ONLY})`;
 
 async function main() {
-  const env = getPublicEnv();
+  const env = getSupabaseAdminEnv();
   const read = async (query: string) => {
     const res = await fetch(
       `${env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/${query}`,
       {
-        headers: { apikey: env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY },
+        headers: { apikey: env.SUPABASE_SECRET_KEY },
         signal: AbortSignal.timeout(15_000),
       },
     );

@@ -3,6 +3,7 @@ import { normalizeTicker } from "@/lib/data/ticker";
 import { getAdminClient } from "@/lib/db/server";
 import { convene, type Convened } from "@/lib/live/claim";
 import { getLaunch } from "@/lib/live/launch";
+import { allowRequest } from "@/lib/live/rate-limit";
 import { getLimits, visitorOf } from "@/lib/live/visitor";
 
 const STATUS: Record<Convened["state"], number> = {
@@ -13,6 +14,7 @@ const STATUS: Record<Convened["state"], number> = {
   visitor_limit: 429,
   day_limit: 429,
   no_such_stock: 404,
+  too_fast: 429,
   closed: 503,
 };
 
@@ -26,8 +28,12 @@ export async function POST(
     return Response.json({ state: "closed" }, { status: 403 });
   try {
     const ticker = normalizeTicker((await params).symbol);
-    const answer = await convene(ticker, visitorOf(req), {
-      db: getAdminClient(),
+    const db = getAdminClient();
+    const visitor = visitorOf(req);
+    if (!(await allowRequest(db, "convene", visitor)))
+      return Response.json({ state: "too_fast" }, { status: 429 });
+    const answer = await convene(ticker, visitor, {
+      db,
       launch: getLaunch(),
       limits: getLimits(),
     });

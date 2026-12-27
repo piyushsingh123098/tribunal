@@ -38,10 +38,16 @@ The report runs in a **GitHub Actions job**, and its events go through a table.
 - **The workflow must be on `main`.** GitHub only starts workflows by API from the default branch, so the button works in production after the merge. Without the token the button says that live trials are closed.
 - Actions minutes are free, because the repository is public.
 
+## Who can read what
+
+The publishable key is in every browser. It reads `report_events` and four columns of `live_runs`, which is what following a trial needs, and nothing else. Pages read the reports on the server.
+
 ## Protecting the free tier
 
 - At most **3 live runs a day** in total and **2 per visitor**, by Indian date. One database function checks and claims in one step, so two clicks at the same moment can't both take the last run.
 - What is left of the day, in total and for the visitor, is shown beside the button (`GET /api/trials-left`). It only informs: the database function decides.
 - **One trial at a time.** A second visitor is invited to watch the one in session. Two at once would share Groq's tokens per minute and both crawl.
-- Visitors are counted by a keyed hash of the IP address and the date. The address is never stored, and the hash can't be linked from day to day.
+- Visitors are counted by an HMAC-SHA256 of the IP address and the date, keyed with `VISITOR_HASH_SALT`. The address is never stored, and the hash can't be linked from day to day. Of an IPv6 address only the network (/64) counts, because the rest is the visitor's to change.
+- **Retention:** the hashes in `run_quota` are deleted within two days and those in `api_hits` within two hours, by the hourly `forget-visitors` job in the database (pg_cron).
+- A visitor may press the button 6 times a minute and make 30 searches by name, since both ask Yahoo Finance. `allow_request` in the database counts them.
 - A symbol is looked up on Yahoo Finance before a run is claimed, so a typo doesn't use one up. A run that never reached the models isn't counted.

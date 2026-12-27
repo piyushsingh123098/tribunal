@@ -1,10 +1,12 @@
 "use client";
 
+import { useRef } from "react";
 import { WAIT } from "@/lib/live/state";
+import { ConveneBar } from "./convene-bar";
 import { CourtLink } from "./court-link";
 import { useCourt, type Answer } from "./courtroom";
 import { Pulse } from "./pulse";
-import { TrialsLeft } from "./trials-left";
+import { TrialsLeft, useTrialsLeft } from "./trials-left";
 
 const link = "underline underline-offset-4";
 
@@ -53,6 +55,8 @@ function Reply({ answer, symbol }: { answer: Answer; symbol: string }) {
           spelling, or read the {docket}.
         </>
       );
+    case "too_fast":
+      return <>That was a lot of requests. Ask again in a minute.</>;
     case "closed":
       return <>Live trials are closed right now. Read the {docket} instead.</>;
     case "lost":
@@ -75,6 +79,9 @@ export function Convene({
   limited?: string;
 }) {
   const { symbol, asking, answer, convene } = useCourt();
+  const button = useRef<HTMLButtonElement>(null);
+  const lines = useTrialsLeft(answer);
+  const label = again ? "Convene a new trial" : "Convene the tribunal";
   return (
     <div className="mt-8 max-w-lg">
       {limited && (
@@ -87,6 +94,7 @@ export function Convene({
       )}
       <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-5">
         <button
+          ref={button}
           type="button"
           onClick={convene}
           disabled={asking}
@@ -96,13 +104,11 @@ export function Convene({
             <span className="flex items-center gap-3">
               Calling the court <Pulse />
             </span>
-          ) : again ? (
-            "Convene a new trial"
           ) : (
-            "Convene the tribunal"
+            label
           )}
         </button>
-        <TrialsLeft asked={answer} />
+        <TrialsLeft lines={lines} />
       </div>
       <div role="status" className="mt-4 max-w-md text-small">
         {answer ? (
@@ -114,6 +120,17 @@ export function Convene({
           </span>
         )}
       </div>
+      <ConveneBar
+        button={button}
+        label={label}
+        left={lines[0]}
+        disabled={asking}
+        onPress={() => {
+          // The court answers beside the real button.
+          button.current?.scrollIntoView({ block: "center" });
+          convene();
+        }}
+      />
     </div>
   );
 }

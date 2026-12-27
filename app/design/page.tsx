@@ -20,6 +20,8 @@ import type { Votes } from "@/lib/view/report";
 
 export const metadata: Metadata = {
   title: "Design, Tribunal",
+  description:
+    "The colours, type, sculptures and components that Tribunal's pages are made of.",
   robots: { index: false, follow: false },
 };
 

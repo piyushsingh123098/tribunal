@@ -1,7 +1,4 @@
-import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-
-export const metadata: Metadata = { title: "Not a stock, Tribunal" };
 
 /**
  * Where the proxy sends symbols that can't exist. This page is rendered ahead of

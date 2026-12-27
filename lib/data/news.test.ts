@@ -60,6 +60,15 @@ describe("parseGoogleNewsRss", () => {
   it("rejects non-RSS input", () => {
     expect(() => parseGoogleNewsRss("<html></html>")).toThrow();
   });
+
+  it("skips links that aren't web pages", () => {
+    const item = (link: string) =>
+      `<item><title>ITC gains - Mint</title><link>${link}</link><pubDate>Fri, 25 Dec 2026 06:00:00 GMT</pubDate></item>`;
+    const items = parseGoogleNewsRss(
+      `<rss><channel>${item("javascript:alert(1)")}${item("data:text/html,x")}${item("https://example.com/a")}</channel></rss>`,
+    );
+    expect(items.map((i) => i.url)).toEqual(["https://example.com/a"]);
+  });
 });
 
 describe("filterAndDedupe", () => {

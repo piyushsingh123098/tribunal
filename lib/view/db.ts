@@ -1,16 +1,19 @@
 import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/types";
-import { getPublicEnv } from "@/lib/env.public";
+import { getSupabaseAdminEnv } from "@/lib/env";
 
 const TIMEOUT_MS = 8_000;
 
-/** The database as any visitor may read it. Every request gives up after 8 s. */
-export function publicDb(): SupabaseClient<Database> {
-  const env = getPublicEnv();
+/**
+ * The database for rendering pages, on the server only: the publishable key
+ * can't read reports. Every request gives up after 8 s.
+ */
+export function pageDb(): SupabaseClient<Database> {
+  const env = getSupabaseAdminEnv();
   return createClient<Database>(
     env.NEXT_PUBLIC_SUPABASE_URL,
-    env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+    env.SUPABASE_SECRET_KEY,
     {
       auth: { persistSession: false },
       global: {

@@ -84,7 +84,7 @@ const text = (v: unknown): string => {
   return "";
 };
 
-/** Parse a Google News RSS document. Items missing a title, link or valid date are skipped. */
+/** Parse a Google News RSS document. Items missing a title, web link or valid date are skipped. */
 export function parseGoogleNewsRss(xml: string): RawNewsItem[] {
   const parser = new XMLParser({
     ignoreAttributes: false,
@@ -104,7 +104,12 @@ export function parseGoogleNewsRss(xml: string): RawNewsItem[] {
     const url = text(it.link);
     const source = text(it.source);
     const publishedAt = new Date(text(it.pubDate));
-    if (!title || !url || Number.isNaN(publishedAt.getTime())) continue;
+    if (
+      !title ||
+      !/^https?:\/\//i.test(url) ||
+      Number.isNaN(publishedAt.getTime())
+    )
+      continue;
     out.push({
       headline: stripSourceSuffix(title, source),
       source: source || "Unknown",

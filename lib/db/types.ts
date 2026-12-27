@@ -519,6 +519,15 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      allow_request: {
+        Args: {
+          p_per_visitor: number
+          p_route: string
+          p_total: number
+          p_visitor: string
+        }
+        Returns: boolean
+      }
       claim_live_run: {
         Args: {
           p_per_day: number

@@ -14,6 +14,9 @@ on:
         type: boolean
         default: false
 
+permissions:
+  contents: read
+
 concurrency:
   group: ingest
   cancel-in-progress: false
@@ -22,27 +25,36 @@ jobs:
   ingest:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Ingest
         # Inputs go through env vars, never inline ${{ }} in the script (injection-safe).
+        # Secrets are given only to the steps that need them.
         env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           INPUT_TICKER: ${{ inputs.ticker }}
           INPUT_FORCE: ${{ inputs.force }}
         run: |
           args=()
-          if [ -n "$INPUT_TICKER" ]; then args+=(--ticker "$INPUT_TICKER"); fi
+          if [ -n "$INPUT_TICKER" ]; then
+            symbol='^[A-Za-z0-9][A-Za-z0-9&-]{0,19}(\.NS)?$'
+            if [[ ! "$INPUT_TICKER" =~ $symbol ]]; then echo "Not an NSE symbol"; exit 1; fi
+            args+=(--ticker "$INPUT_TICKER")
+          fi
           if [ "$INPUT_FORCE" = "true" ]; then args+=(--force); fi
           pnpm ingest "${args[@]}"
       - name: Coverage
         if: always()
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: pnpm coverage

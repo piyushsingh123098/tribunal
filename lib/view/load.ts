@@ -7,7 +7,7 @@ import { readTradingDay } from "@/lib/data/prices";
 import { normalizeTicker, symbolOf } from "@/lib/data/ticker";
 import type { Database } from "@/lib/db/types";
 import { isDue } from "@/lib/live/due";
-import { publicDb } from "./db";
+import { pageDb } from "./db";
 import {
   toPackView,
   toReportView,
@@ -57,7 +57,7 @@ const readLatestDate = (db: SupabaseClient<Database>, ticker: string) =>
   });
 
 /**
- * A stock's newest report, or just its data, read with the publishable key.
+ * A stock's newest report, or just its data.
  * Reports change weekly and data daily, so a page is at most an hour behind.
  */
 export async function loadStock(symbol: string): Promise<StockPage> {
@@ -74,7 +74,7 @@ export async function loadStock(symbol: string): Promise<StockPage> {
   cacheTag(`stock:${ticker}`);
 
   try {
-    const db = publicDb();
+    const db = pageDb();
     const { data, error } = await db
       .from("reports")
       .select("*")

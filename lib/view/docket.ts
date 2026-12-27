@@ -2,7 +2,7 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import type { Stance } from "@/lib/agents/schemas";
 import { SHOWCASE_SYMBOLS, SHOWCASE_TICKERS } from "@/lib/data/showcase";
-import { publicDb } from "./db";
+import { pageDb } from "./db";
 import { shortName } from "./format";
 import { tradingDayOf } from "./report";
 
@@ -64,7 +64,7 @@ export async function loadDocket(): Promise<Docket | null> {
   cacheTag("docket");
   const tickers = [...SHOWCASE_TICKERS];
   try {
-    const db = publicDb();
+    const db = pageDb();
     const yearAgo = new Date(Date.now() - 365 * DAY_MS)
       .toISOString()
       .slice(0, 10);

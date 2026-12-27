@@ -1,4 +1,5 @@
-import type { Metadata } from "next";
+import { Analytics } from "@vercel/analytics/next";
+import type { Metadata, Viewport } from "next";
 import {
   Hanken_Grotesk,
   Instrument_Serif,
@@ -38,6 +39,12 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
 };
 
+export const viewport: Viewport = {
+  themeColor: "#070b17",
+  // So that the bars at the bottom know where a phone's own bar is.
+  viewportFit: "cover",
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
@@ -54,6 +61,8 @@ export default function RootLayout({
         <Suspense fallback={null}>
           <Crier />
         </Suspense>
+        {/* Counts visits without cookies. The script exists only on Vercel. */}
+        {process.env.VERCEL && <Analytics />}
       </body>
     </html>
   );

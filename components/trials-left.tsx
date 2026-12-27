@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import type { Quota } from "@/lib/live/claim";
 import { quotaLines } from "@/lib/live/quota-lines";
 
-/** Beside the button: what is left of today's trials. `asked` changes after each request. */
-export function TrialsLeft({ asked }: { asked: unknown }) {
+/** What is left of today's trials, in lines. `asked` changes after each request. */
+export function useTrialsLeft(asked: unknown): string[] {
   const [lines, setLines] = useState<string[]>([]);
   useEffect(() => {
     let gone = false;
@@ -18,6 +18,11 @@ export function TrialsLeft({ asked }: { asked: unknown }) {
       gone = true;
     };
   }, [asked]);
+  return lines;
+}
+
+/** Beside the button. */
+export function TrialsLeft({ lines }: { lines: string[] }) {
   return (
     // Holds its two lines from the start, so nothing moves when they arrive.
     <p

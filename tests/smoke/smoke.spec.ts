@@ -17,10 +17,17 @@ async function sound(page: Page) {
   expect(spill, "wider than the screen").toBeLessThanOrEqual(0);
 }
 
+/** The button in the page, not the one in the bar that phones get. */
+const convene = (page: Page) =>
+  page.getByRole("main").getByRole("button", { name: "Convene the tribunal" });
+
 let problems: string[];
 test.beforeEach(({ page }) => {
   problems = [];
   page.on("pageerror", (e) => problems.push(e.message));
+  page.on("console", (m) => {
+    if (/Content.Security.Policy/i.test(m.text())) problems.push(m.text());
+  });
 });
 test.afterEach(() => expect(problems).toEqual([]));
 
@@ -170,7 +177,7 @@ test("a stock with little data says so before the button", async ({ page }) => {
     hasText: "Limited data for this stock: the verdict will be less reliable",
   });
   await expect(warning).toContainText("no recent headlines were found");
-  const button = page.getByRole("button", { name: "Convene the tribunal" });
+  const button = convene(page);
   await expect(button).toBeEnabled();
   expect((await warning.boundingBox())!.y).toBeLessThan(
     (await button.boundingBox())!.y,
@@ -197,6 +204,11 @@ test("a stock that can't exist says so", async ({ page }) => {
   expect((await page.request.get("/stock/M%26M")).status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
     "can't be an NSE symbol",
+  );
+  await expect(page).toHaveTitle("Not a stock, Tribunal");
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+    "content",
+    /can't be an NSE symbol/,
   );
   await sound(page);
 });
@@ -225,7 +237,7 @@ test("the button shows what is left of today's trials, without moving", async ({
     answered = new Promise((done) => (answer = done));
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/stock/${path}`);
-    const button = page.getByRole("button", { name: "Convene the tribunal" });
+    const button = convene(page);
     const wait = page.getByText("You can watch the debate");
     const before = [await button.boundingBox(), await wait.boundingBox()];
     answer();
@@ -248,7 +260,7 @@ test("when the day's trials are used up, the button says so", async ({
   );
   await page.goto("/stock/TCS");
   await sound(page);
-  await page.getByRole("button", { name: "Convene the tribunal" }).click();
+  await convene(page).click();
   await expect(
     page.getByRole("status").filter({ hasText: "live trials" }),
   ).toContainText("Today's 3 live trials have all been held.");
@@ -267,7 +279,7 @@ test("a trial says how long it takes, before and while it is on", async ({
   );
   await page.goto("/stock/TCS");
   await expect(page.getByText(wait)).toBeVisible();
-  await page.getByRole("button", { name: "Convene the tribunal" }).click();
+  await convene(page).click();
   const arena = page.getByRole("region", { name: "The trial" });
   await expect(arena.getByText("Live trial, NSE: TCS")).toBeVisible();
   await expect(arena.getByText(wait)).toBeInViewport();
@@ -381,8 +393,113 @@ test("links have pictures, and search engines a map", async ({ request }) => {
     expect((await res.body()).length, path).toBeGreaterThan(20_000);
   }
   const map = await (await request.get("/sitemap.xml")).text();
-  expect(map.match(/<loc>/g)).toHaveLength(17);
+  expect(map.match(/<loc>/g)).toHaveLength(19);
   expect(await (await request.get("/robots.txt")).text()).toContain(
     "/sitemap.xml",
   );
+});
+
+test("on phones the button stays within reach, above the disclaimer", async ({
+  page,
+}, { project }) => {
+  await page.route("**/api/trials-left", (route) =>
+    route.fulfill({
+      json: {
+        open: true,
+        day: { left: 2, limit: 3 },
+        visitor: { left: 1, limit: 2 },
+        resetsAt: new Date(Date.now() + 5.8 * 3_600_000).toISOString(),
+      },
+    }),
+  );
+  await page.route("**/api/tribunal/*", (route) =>
+    route.fulfill({ status: 429, json: { state: "too_fast" } }),
+  );
+  await page.goto("/stock/TCS");
+  const bar = page.getByRole("region", { name: "Start a trial" });
+  await convene(page).scrollIntoViewIfNeeded();
+  await expect(bar).toHaveCount(0);
+
+  await page.getByRole("contentinfo").scrollIntoViewIfNeeded();
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  if (project.name !== "390px") return expect(bar).toBeHidden();
+  await expect(bar).toContainText("2 of 3 live trials left today, 1 for you.");
+  const box = (await bar.boundingBox())!;
+  const notice = (await page.getByText(DISCLAIMER).last().boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(notice.y + 1);
+  // The end of the page can be scrolled clear of it.
+  const last = page.getByText("Prices from Yahoo Finance.");
+  const end = (await last.boundingBox())!;
+  expect(end.y + end.height).toBeLessThanOrEqual(box.y);
+  await sound(page);
+
+  await bar.getByRole("button").click();
+  await expect(page.getByText("Ask again in a minute.")).toBeInViewport();
+});
+
+test("privacy and terms are one click from every page", async ({ page }) => {
+  for (const name of ["Privacy", "Terms"]) {
+    await page.goto("/");
+    await page.getByRole("contentinfo").getByRole("link", { name }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+    await expect(page).toHaveTitle(`${name}, Tribunal`);
+    await sound(page);
+  }
+});
+
+test("every page has its own title and description", async ({ request }) => {
+  const seen = new Map<string, string>();
+  for (const path of [
+    "/",
+    "/method",
+    "/privacy",
+    "/terms",
+    "/design",
+    "/nowhere",
+    "/stock/IEX",
+    "/stock/TCS",
+    "/stock/CAMS",
+    "/stock/ZYDUSLIFE",
+  ]) {
+    const html = await (await request.get(path)).text();
+    const title = /<title>([^<]+)/.exec(html)?.[1];
+    const about = /<meta name="description" content="([^"]+)/.exec(html)?.[1];
+    for (const text of [title, about]) {
+      expect(text, path).toBeTruthy();
+      expect(seen.get(text!), `${path}: ${text}`).toBeUndefined();
+      seen.set(text!, path);
+    }
+  }
+});
+
+test("every image says what it is, or that it is decoration", async ({
+  page,
+}) => {
+  for (const path of ["/", "/method", "/stock/IEX", "/stock/TCS", "/nowhere"]) {
+    await page.goto(path);
+    await expect(page.locator("img:not([alt])")).toHaveCount(0);
+    await expect(
+      page.locator("svg:not([aria-hidden] *, [aria-hidden], [role=img])"),
+    ).toHaveCount(0);
+  }
+});
+
+test("answers carry the security headers, and only what they must", async ({
+  request,
+}) => {
+  for (const path of ["/", "/stock/IEX", "/api/search?q=x", "/nowhere"]) {
+    const headers = (await request.get(path)).headers();
+    expect(headers["content-security-policy"], path).toContain(
+      "frame-ancestors 'none'",
+    );
+    expect(headers["x-content-type-options"]).toBe("nosniff");
+    expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+    expect(headers["permissions-policy"]).toContain("camera=()");
+    expect(headers["x-powered-by"]).toBeUndefined();
+    expect(headers["set-cookie"]).toBeUndefined();
+  }
+  for (const path of ["/api/pack/IEX", "/stock/@@@/opengraph-image"])
+    expect((await request.get(path)).status(), path).toBe(404);
+  for (const path of ["/favicon.ico", "/icon-512.png", "/manifest.webmanifest"])
+    expect((await request.get(path)).status(), path).toBe(200);
 });
