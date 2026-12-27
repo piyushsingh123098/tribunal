@@ -18,11 +18,11 @@ const STATUE_WIDTH: Record<SculptureName, string> = {
   judge: "w-36 md:w-80 right-4 md:right-28 top-14 md:top-14",
 };
 
-/** At the statue's feet, as on the share images. */
+/** Beside the statue where there is room, else on its corner, off the text. */
 const SEAL_RIGHT: Record<SculptureName, string> = {
-  bull: "md:right-72 md:left-auto lg:right-120",
-  bear: "md:right-80 md:left-auto lg:right-96",
-  judge: "md:right-80 md:left-auto lg:right-96",
+  bull: "xl:right-120",
+  bear: "xl:right-96",
+  judge: "xl:right-96",
 };
 
 /** The opening screen: who is on trial, over the price and three key figures. */
@@ -61,7 +61,7 @@ export function StockHero({
           />
           {stance && (
             <div
-              className={`case-seal absolute top-44 left-0 w-28 md:top-auto md:bottom-10 lg:w-44 ${SEAL_RIGHT[statue]}`}
+              className={`case-seal absolute top-44 left-0 w-28 md:top-auto md:right-0 md:bottom-6 md:left-auto xl:bottom-10 xl:w-44 ${SEAL_RIGHT[statue]}`}
             >
               <StanceSeal
                 stance={stance}

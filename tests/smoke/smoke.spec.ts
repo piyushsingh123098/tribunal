@@ -215,6 +215,33 @@ test("the arena makes way for news, and comes back in a long gap", async ({
   await expect(arena).toBeHidden();
 });
 
+test("the header's seal stays clear of the text at every width", async ({
+  page,
+}) => {
+  await page.goto("/stock/IEX");
+  for (const width of [320, 390, 768, 820, 1024, 1200, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const touched = await page.evaluate(() => {
+      const header = document.querySelector(".case-header")!;
+      const seal = header.querySelector(".case-seal")!.getBoundingClientRect();
+      return [...header.querySelectorAll("h1, h1 ~ p, .pill")]
+        .flatMap((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return [...range.getClientRects()];
+        })
+        .some(
+          (r) =>
+            r.right > seal.left &&
+            r.left < seal.right &&
+            r.bottom > seal.top &&
+            r.top < seal.bottom,
+        );
+    });
+    expect(touched, `at ${width}px`).toBe(false);
+  }
+});
+
 test("a link says where it leads, and gets there", async ({ page }) => {
   await page.goto("/");
   await page.locator('#docket a[href="/stock/IEX"]').click();
