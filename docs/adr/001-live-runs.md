@@ -41,6 +41,7 @@ The report runs in a **GitHub Actions job**, and its events go through a table.
 ## Protecting the free tier
 
 - At most **3 live runs a day** in total and **2 per visitor**, by Indian date. One database function checks and claims in one step, so two clicks at the same moment can't both take the last run.
+- What is left of the day, in total and for the visitor, is shown beside the button (`GET /api/trials-left`). It only informs: the database function decides.
 - **One trial at a time.** A second visitor is invited to watch the one in session. Two at once would share Groq's tokens per minute and both crawl.
 - Visitors are counted by a keyed hash of the IP address and the date. The address is never stored, and the hash can't be linked from day to day.
 - A symbol is looked up on Yahoo Finance before a run is claimed, so a typo doesn't use one up. A run that never reached the models isn't counted.

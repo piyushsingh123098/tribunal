@@ -224,6 +224,46 @@ export async function fetchQuote(
   );
 }
 
+export type NseMatch = { ticker: string; name: string };
+
+/** The NSE shares among Yahoo's search results, best match first. */
+export function mapSearch(result: Obj): NseMatch[] {
+  const quotes = Array.isArray(result.quotes) ? result.quotes : [];
+  return quotes.flatMap((raw): NseMatch[] => {
+    const q = obj(raw);
+    const symbol = str(q.symbol);
+    const name = str(q.longname) ?? str(q.shortname);
+    if (q.quoteType !== "EQUITY" || !symbol?.endsWith(".NS") || !name)
+      return [];
+    try {
+      // This one endpoint escapes the names for HTML.
+      const plain = name.replaceAll("&amp;", "&").replaceAll("&#39;", "'");
+      return [{ ticker: normalizeTicker(symbol), name: plain }];
+    } catch {
+      return []; // a symbol our pages couldn't open
+    }
+  });
+}
+
+/** Find NSE shares by company name. Someone is waiting, so it gives up soon. */
+export async function searchNse(query: string): Promise<NseMatch[]> {
+  return withRetry(
+    async (signal) =>
+      mapSearch(
+        // Asked as from India: from elsewhere fewer NSE listings come back.
+        // Unvalidated because only three fields are read, and checked above.
+        obj(
+          await yf().search(
+            query,
+            { quotesCount: 20, newsCount: 0, region: "IN", lang: "en-IN" },
+            { fetchOptions: { signal }, validateResult: false },
+          ),
+        ),
+      ),
+    { source: "yahoo", operation: "search", timeoutMs: 3000, retries: 1 },
+  );
+}
+
 const SUMMARY_MODULES = [
   "price",
   "assetProfile",

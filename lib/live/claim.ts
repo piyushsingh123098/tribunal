@@ -28,6 +28,54 @@ export const visitorHash = (ip: string, key: string, now = new Date()) =>
     .update(`${istDate(now)}|${ip}`)
     .digest("hex");
 
+export type Quota =
+  | { open: false }
+  | {
+      open: true;
+      day: { left: number; limit: number };
+      /** Never more than the day has left. */
+      visitor: { left: number; limit: number };
+      /** Midnight in India. */
+      resetsAt: string;
+    };
+
+/** What `claim_live_run` would still allow today. Claims nothing. */
+export async function readQuota(
+  db: AdminClient,
+  visitor: string,
+  limits: Limits,
+  now = new Date(),
+): Promise<Quota> {
+  const today = istDate(now);
+  const midnight = Date.parse(`${today}T00:00:00+05:30`);
+  const [day, mine] = await Promise.all([
+    db
+      .from("live_runs")
+      .select("id", { count: "exact", head: true })
+      .eq("counts", true)
+      .gte("created_at", new Date(midnight).toISOString()),
+    db
+      .from("run_quota")
+      .select("run_id, live_runs!inner(counts)", { count: "exact", head: true })
+      .eq("visitor", visitor)
+      .eq("day", today)
+      .eq("live_runs.counts", true),
+  ]);
+  for (const { error, count } of [day, mine])
+    if (error || count === null)
+      throw new Error(`db read quota: ${error?.message || "no count"}`);
+  const left = Math.max(0, limits.perDay - day.count!);
+  return {
+    open: true,
+    day: { left, limit: limits.perDay },
+    visitor: {
+      left: Math.min(left, Math.max(0, limits.perVisitor - mine.count!)),
+      limit: limits.perVisitor,
+    },
+    resetsAt: new Date(midnight + 86_400_000).toISOString(),
+  };
+}
+
 /** The newest report that pages can show, and the newest data's date. */
 async function readStanding(db: AdminClient, ticker: string) {
   const [report, latestData] = await Promise.all([

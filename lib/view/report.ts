@@ -90,6 +90,8 @@ export type PackView = {
   news: EvidenceItem[];
   notes: EvidenceItem[];
   missing: string[];
+  /** The warning that there is little data, if so. */
+  limited?: string;
 };
 
 export type Voice = Side | "judge";
@@ -275,6 +277,7 @@ export function toPackView(stored: DataPack, closes: Close[] = []): PackView {
     news,
     notes,
     missing: pack.missing,
+    limited: pack.limited,
   };
 }
 

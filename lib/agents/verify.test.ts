@@ -417,6 +417,24 @@ describe("data limitations", () => {
     expect(result.limitations_filled).toBeUndefined();
   });
 
+  it("always says when there was little data, once, whatever the Judge wrote", () => {
+    const limited = "Limited data for this stock: 5 of 25 figures were found.";
+    const pack = { ...testPack, limited };
+    const said = (list: string[]) =>
+      verifyVerdict(pack, verdict({ data_limitations: list })).output
+        .data_limitations;
+    expect(said(["EV/EBITDA is missing"])).toEqual([
+      limited,
+      "EV/EBITDA is missing",
+    ]);
+    expect(said([limited])).toEqual([limited]);
+    expect(said([])).toEqual([
+      limited,
+      ...testPack.missing.map((m) => `Missing: ${m}`),
+      ...testPack.notes,
+    ]);
+  });
+
   it("leaves an empty list when the pack has nothing to report", () => {
     const pack = { ...testPack, missing: [], notes: [] };
     const { output } = verifyVerdict(pack, verdict({ data_limitations: [] }));

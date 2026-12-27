@@ -533,11 +533,14 @@ export function verifyVerdict(pack: DataPack, v: Verdict): Verified<Verdict> {
   const fromPack = [...pack.missing.map((m) => `Missing: ${m}`), ...pack.notes];
   const fill = v.data_limitations.length === 0 && fromPack.length > 0;
   if (fill) c.result.limitations_filled = true;
+  const limits = fill ? fromPack : v.data_limitations;
+  // Always said, whatever the Judge wrote.
+  const thin = pack.limited && !limits.includes(pack.limited);
   return {
     output: decideVerdict(pack, {
       ...v,
       decisive_factors: factors,
-      ...(fill ? { data_limitations: fromPack } : {}),
+      data_limitations: thin ? [pack.limited!, ...limits] : limits,
     }),
     result: c.result,
   };

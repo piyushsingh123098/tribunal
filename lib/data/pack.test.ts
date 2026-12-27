@@ -11,6 +11,8 @@ import {
   NOTE_BANK_METRICS_UNAVAILABLE,
   noteBasisDiffers,
   toPromptText,
+  limitedData,
+  type ClassifiedFact,
 } from "./pack";
 
 const metrics: SnapshotMetrics = {
@@ -436,5 +438,77 @@ describe("buildDataPack", () => {
   it("keeps the fetch date when no closes are stored", async () => {
     const built = await buildDataPack("IEX", dbWith(tables));
     expect(built.asOf).toBe("2026-12-26");
+  });
+});
+
+describe("a stock with little data", () => {
+  const headlines = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      ...news[0]!,
+      headline: `IEX volumes rise ${i + 10}% in November`,
+    }));
+  const without = (...fields: (keyof typeof metrics)[]) => ({
+    ...snap,
+    ...Object.fromEntries(fields.map((f) => [f, null])),
+  });
+
+  it("is not one with all its figures and three headlines", () => {
+    expect(assembleDataPack(iex, snap, headlines(3)).limited).toBeUndefined();
+  });
+
+  it("is one with fewer than three headlines", () => {
+    expect(assembleDataPack(iex, snap, headlines(2)).limited).toMatch(
+      /^Limited data for this stock: the verdict will be less reliable\. \d+ of \d+ figures and 2 recent headlines were found\.$/,
+    );
+    expect(assembleDataPack(iex, snap, headlines(1)).limited).toContain(
+      "and 1 recent headline were found",
+    );
+    expect(assembleDataPack(iex, snap, []).limited).toContain(
+      "and no recent headlines were found",
+    );
+  });
+
+  it("is one below 80% of its figures, and not at 80%", () => {
+    const def = (status: string, group = "Price") =>
+      ({ status, def: { group } }) as unknown as ClassifiedFact;
+    const mix = (found: number, gone: number, ...rest: ClassifiedFact[]) => [
+      ...Array.from({ length: found }, () => def("present")),
+      ...Array.from({ length: gone }, () => def("missing")),
+      ...rest,
+    ];
+    expect(limitedData(mix(8, 2), 3)).toBeUndefined();
+    expect(limitedData(mix(79, 21), 3)).toContain("79 of 100 figures");
+    // Implausible values are gaps too; bank facts and n/a ones never count.
+    expect(limitedData(mix(8, 2, def("implausible")), 3)).toContain("8 of 11");
+    expect(
+      limitedData(
+        mix(8, 2, def("missing", "Banking"), def("not_applicable")),
+        3,
+      ),
+    ).toBeUndefined();
+  });
+
+  it("isn't one for a bank whose filing isn't in yet", () => {
+    const p = assembleDataPack(bank, snap, [
+      ...[1, 2, 3].map((i) => ({
+        ...news[0]!,
+        headline: `HDFC Bank opens ${i}0 branches in Pune`,
+      })),
+    ]);
+    expect(p.notes).toContain(NOTE_BANK_METRICS_UNAVAILABLE);
+    expect(p.limited).toBeUndefined();
+  });
+
+  it("loses its warning when figures come back", () => {
+    const thin = without(
+      "pe",
+      "pb",
+      "roe",
+      "roce",
+      "net_margin",
+      "operating_margin",
+      "debt_to_equity",
+    );
+    expect(assembleDataPack(iex, thin, headlines(3)).limited).toBeDefined();
   });
 });

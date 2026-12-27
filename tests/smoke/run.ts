@@ -52,6 +52,19 @@ function keptReport(report: Row): Row {
   };
 }
 
+/** A stock off the docket with all its figures and no headlines. */
+function addThinStock(tables: Record<string, Row[]>) {
+  const ticker = "BAJFINANCE.NS";
+  for (const table of ["stocks", "snapshots", "price_history"])
+    tables[table]!.push(
+      ...tables[table]!.filter((r) => r.ticker === "TCS.NS").map((r) => ({
+        ...r,
+        ticker,
+        ...(table === "stocks" ? { name: "Bajaj Finance Limited" } : {}),
+      })),
+    );
+}
+
 const NEXT = "node_modules/next/dist/bin/next";
 /**
  * Next keeps query results between builds. Without this the tests would see the
@@ -84,6 +97,7 @@ async function main(): Promise<number> {
     readFileSync("tests/smoke/db.json", "utf8"),
   ) as Record<string, Row[]>;
   tables.reports!.push(keptReport(tables.reports![0]!));
+  addThinStock(tables);
   const db = serve(tables).listen(DB_PORT);
   await new Promise((ready, failed) => {
     db.once("listening", ready);

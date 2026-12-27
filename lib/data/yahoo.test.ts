@@ -6,6 +6,7 @@ import {
   mapChartQuotes,
   mapFundamentals,
   mapQuote,
+  mapSearch,
   suspectZero,
 } from "./yahoo";
 
@@ -186,5 +187,36 @@ describe("mapAnnualStatements", () => {
         currentLiabilities: null,
       },
     ]);
+  });
+});
+
+describe("mapSearch", () => {
+  const share = (symbol: string, longname: string, more = {}) => ({
+    symbol,
+    longname,
+    quoteType: "EQUITY",
+    ...more,
+  });
+  it("keeps only shares listed on the NSE, with readable names", () => {
+    const quotes = [
+      share("BAJFINANCE.NS", "Bajaj Finance Limited"),
+      share("BAJFINANCE.BO", "Bajaj Finance Limited"),
+      share("M&M.NS", "Mahindra &amp; Mahindra Limited"),
+      share("NIFTYBEES.NS", "Nippon India ETF", { quoteType: "ETF" }),
+      share("BF", "Brown-Forman"),
+      { symbol: "NONAME.NS", quoteType: "EQUITY" },
+      { symbol: "SHORT.NS", quoteType: "EQUITY", shortname: "SHORT LTD" },
+      { name: "A private company", index: "companies" },
+      null,
+    ];
+    expect(mapSearch({ quotes })).toEqual([
+      { ticker: "BAJFINANCE.NS", name: "Bajaj Finance Limited" },
+      { ticker: "M&M.NS", name: "Mahindra & Mahindra Limited" },
+      { ticker: "SHORT.NS", name: "SHORT LTD" },
+    ]);
+  });
+  it("finds nothing in an answer of another shape", () => {
+    expect(mapSearch({})).toEqual([]);
+    expect(mapSearch({ quotes: "none" })).toEqual([]);
   });
 });

@@ -3,9 +3,11 @@
 import { Command } from "cmdk";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { normalizeTicker, symbolOf } from "@/lib/data/ticker";
+import { asCompanyQuery, normalizeTicker, symbolOf } from "@/lib/data/ticker";
 import { announce } from "./crier";
+import { Pulse } from "./pulse";
 import type { Listing } from "./search";
+import { useNameSearch } from "./use-name-search";
 
 /** The typed text as an NSE symbol, or null if it can't be one. */
 function asSymbol(text: string): string | null {
@@ -45,12 +47,27 @@ export default function SearchPalette({
   const found = stocks.filter((s) =>
     `${s.symbol} ${s.name}`.toLowerCase().includes(wanted),
   );
-  const other = symbol && !stocks.some((s) => s.symbol === symbol);
+  const listed = (s: string) => stocks.some((x) => x.symbol === s);
+  // The rest of the NSE, by name. A symbol on the docket needs no looking up.
+  const matches = useNameSearch(
+    open && !(symbol && listed(symbol)) ? asCompanyQuery(typed) : null,
+  );
+  const searching = matches === undefined;
+  const elsewhere = (matches ?? []).filter((m) => !listed(m.symbol));
+  // Waits for the names, or Enter on "bajaj" would open a stock called BAJAJ.
+  const other =
+    symbol &&
+    !searching &&
+    !listed(symbol) &&
+    !elsewhere.some((m) => m.symbol === symbol);
   const go = (to: string) => {
     onClose();
     setText("");
     const href = `/stock/${encodeURIComponent(to)}`;
-    announce(stocks.find((s) => s.symbol === to)?.name ?? to, href);
+    announce(
+      [...stocks, ...elsewhere].find((s) => s.symbol === to)?.name ?? to,
+      href,
+    );
     router.push(href, { transitionTypes: ["court"] });
   };
   const row =
@@ -77,12 +94,13 @@ export default function SearchPalette({
           />
         </div>
         <Command.List className="max-h-[50vh] overflow-y-auto p-2">
-          {!found.length && !other && (
+          {!found.length && !elsewhere.length && !other && !searching && (
             <p role="status" className="px-3 py-6 text-body">
-              {symbol ? "Nothing found." : `“${typed}” can't be an NSE symbol.`}{" "}
+              {matches === null
+                ? "Names can't be looked up right now."
+                : `No NSE company found for “${typed}”.`}{" "}
               <span className="text-quiet">
-                Symbols use letters, digits, &amp; and -, like M&amp;M or
-                BAJAJ-AUTO.
+                Try its NSE symbol, like M&amp;M or BAJAJ-AUTO.
               </span>
             </p>
           )}
@@ -121,6 +139,44 @@ export default function SearchPalette({
                 </Command.Item>
               ))}
             </Command.Group>
+          )}
+          {elsewhere.length > 0 && (
+            <Command.Group
+              heading={
+                <p className="px-3 pt-2 pb-1 text-micro text-quiet">
+                  Elsewhere on the NSE
+                </p>
+              }
+            >
+              {elsewhere.map((m) => (
+                <Command.Item
+                  key={m.symbol}
+                  value={m.symbol}
+                  onSelect={() => go(m.symbol)}
+                  className={row}
+                >
+                  <span>
+                    <span className="block text-body font-medium">
+                      {m.name}
+                    </span>
+                    <span className="figures text-micro text-quiet">
+                      {m.symbol}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-small text-quiet">
+                    Not on the docket
+                  </span>
+                </Command.Item>
+              ))}
+            </Command.Group>
+          )}
+          {searching && (
+            <p
+              role="status"
+              className="flex items-center gap-3 px-3 py-4 text-small text-quiet"
+            >
+              Searching the NSE <Pulse />
+            </p>
           )}
           {other && (
             <Command.Item

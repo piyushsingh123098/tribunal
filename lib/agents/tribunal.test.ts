@@ -223,6 +223,22 @@ describe("runTribunal", () => {
     expect(rows).toHaveLength(3);
   });
 
+  it("writes nothing to the database when told not to save", async () => {
+    const { db, rows } = fakeDb();
+    const events: TribunalEvent[] = [];
+    const r = await run({
+      db,
+      llm: fakeLLM().llm,
+      force: true,
+      save: false,
+      onEvent: (e) => events.push(e),
+    });
+    expect(r).toMatchObject({ id: null, status: "completed", errors: [] });
+    expect(r.judge).not.toBeNull();
+    expect(rows).toEqual([]);
+    expect(events.some((e) => e.type === "saved")).toBe(false);
+  });
+
   it("regenerates once with feedback and completes cleanly if fixed", async () => {
     const { db } = fakeDb();
     const { llm, calls } = fakeLLM({ "bull.opening": [badOpening()] });

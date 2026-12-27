@@ -24,6 +24,7 @@ The last engine change. IEX stability and the eval ran on 2026-12-25; results be
 - **Comparison check**: the direction of "A exceeds B" between two pack metrics is checked against today's values: one redo, then flagged. IEX run 3 argued that its "earnings yield far exceeds return on capital" (5.5% against 45.7%) and passed every check. New fact F36, earnings yield (1/P/E).
 - **Replay of the comparison check** on the 92 stored reports, 2,494 texts, no model calls: catches that claim and raised one false alarm ("organic loan growth"), since fixed.
 - **Scheduled refreshes** keep the published stance unless the new votes are unanimous and confidence is medium or high (`kept_stance`). Changed on 2026-12-26 (tag `engine-v1.1.1`): two refreshes in a row that lean to the same new stance change it too. No prompt changed, and evals and stability runs don't use this rule, so their results stand.
+- **2026-12-27, no prompt changed and no eval run**: the news filter matches everyday company names and drops trading signals and share ratings; code adds a warning to the data limitations when a stock has little data (none of the golden stocks does). The effect on verdicts will be read from the weekday showcase reports. `pnpm eval` and `pnpm eval:stability` no longer save to the reports table; before this, the 2026-12-25 eval replaced the published reports of the five golden stocks.
 
 ### v9.3 IEX stability on Groq (2026-12-25, `stability-2026-12-25.md`)
 

@@ -60,7 +60,7 @@ Mobile PageSpeed, 26 December 2026: 100 on the home page and on a report, for pe
 
 ## Free-tier limits
 
-- **Live trials:** 3 a day in total, 2 per visitor, one at a time.
+- **Live trials:** 3 a day in total, 2 per visitor, one at a time. What is left is shown beside the button.
 - **Reports:** 15 showcase stocks, 3 or 4 refreshed each weekday, so each is about a week old at most.
 - **Prices:** updated on weekday evenings, not live.
 - **Groq:** 200,000 tokens a day. A report takes about 48,000, part of it on Gemini.
@@ -71,6 +71,7 @@ Mobile PageSpeed, 26 December 2026: 100 on the home page and on a report, for pe
 - **No peer, history or cash-flow data**, so a valuation is judged only against the company's own figures.
 - **More arguments can outweigh stronger ones**, because the weights are summed.
 - **A verdict can lag.** A refresh that isn't clear keeps the old stance and shows the new lean beside it.
+- **Some headlines are weak evidence.** Lists of fund holdings and plain price moves can still get past the news filter.
 - **Some checks use a small model**, which is sometimes wrong.
 
 The [full list](evals/ENGINE.md#known-limits) has the evidence for each.
@@ -100,9 +101,9 @@ No keys? `pnpm smoke` builds the site on sample data and tests it in Chrome.
 - `pnpm llm:check` lists the available LLM models and tests both configured ones.
 - `pnpm tribunal --ticker IEX` debates one stock and prints the report (cached per snapshot; `--force` to redo). `pnpm tribunal:showcase` runs today's share of the 15 (3, or 4 while some have no report), `--status` lists which have one, `--all` runs every stock.
 - Live trials: the "Convene the tribunal" button claims a row in `live_runs` and starts `.github/workflows/live-run.yml`, which runs `pnpm live:run --run <id>` ([why](docs/adr/001-live-runs.md)). `pnpm dev` starts the job on your computer instead, with your own API keys. At most 3 a day and 2 per visitor.
-- `pnpm eval` runs the five golden stocks and writes `evals/results/<date>.md`. Add `--provider groq` or `--provider gemini` to pin the debate to one provider.
+- `pnpm eval` runs the five golden stocks and writes `evals/results/<date>.md`. Nothing reaches the database or the site (`--no-publish`, the default); `--publish` saves the reports as a refresh would, keeping a published stance unless the new votes are clear. Add `--provider groq` or `--provider gemini` to pin the debate to one provider.
 - `pnpm eval:news` runs the news check on known misreadings, and the rebuttal check on known misdescriptions (`evals/entailment-cases.ts`).
-- `pnpm eval:stability --ticker IEX --runs 3` runs one stock several times and writes `evals/results/stability-<date>.md` with the code's stance and the Judge's per run. Takes `--provider` too.
+- `pnpm eval:stability --ticker IEX --runs 3` runs one stock several times and writes `evals/results/stability-<date>.md` with the code's stance and the Judge's per run. Takes `--provider` too, and publishes nothing.
 - `pnpm smoke` builds the site against a stand-in database (`tests/smoke/db.json`, public rows only) and opens it in Chrome at 390 and 1440 px, as CI does. It needs no keys and calls no models. It leaves that data in `.next`, so run `pnpm build` before `pnpm start`. `pnpm smoke:data` copies fresh rows; do that when the report format changes.
 - Dev only: `GET /api/pack/IEX` returns the data pack the agents read.
 - Units: percentages are stored as decimals (0.18 = 18%), money in INR, missing data is `null`.

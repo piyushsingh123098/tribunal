@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { InvalidTickerError } from "./errors";
-import { normalizeTicker, symbolOf } from "./ticker";
+import { asCompanyQuery, normalizeTicker, symbolOf } from "./ticker";
 
 describe("normalizeTicker", () => {
   it.each([
@@ -37,4 +37,16 @@ describe("normalizeTicker", () => {
     expect(symbolOf("IEX.NS")).toBe("IEX");
     expect(symbolOf("nse:tcs")).toBe("TCS");
   });
+});
+
+describe("asCompanyQuery", () => {
+  it("asks the same question in the same words", () => {
+    expect(asCompanyQuery("  Bajaj   Finance ")).toBe("bajaj finance");
+    expect(asCompanyQuery("M&M")).toBe("m&m");
+    expect(asCompanyQuery("Dr. Reddy's")).toBe("dr. reddy's");
+  });
+  it.each(["", "a", "@@@", "<script>", "x".repeat(41), "a/b"])(
+    "refuses %j",
+    (text) => expect(asCompanyQuery(text)).toBeNull(),
+  );
 });

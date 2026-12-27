@@ -122,6 +122,8 @@ export type TribunalOptions = {
   allVotes?: boolean;
   /** A scheduled refresh: the published stance changes only on a clear ruling. */
   steady?: boolean;
+  /** False keeps the report out of the database, and so off the site: for evals. */
+  save?: boolean;
   onEvent?: (e: TribunalEvent) => void;
   /** Injected in tests. */
   db?: AdminClient;
@@ -611,7 +613,7 @@ async function saveReport(db: AdminClient, id: string, r: TribunalReport) {
 // ---------------------------------------------------------------- entry point
 
 /**
- * Debate one stock and save the report. Returns the stored report when this
+ * Debate one stock and save the report, unless `save` is false. Returns the stored report when this
  * snapshot was already judged cleanly, unless `force` is set. Agent and
  * storage failures end up in the report, never as an exception; only a stock
  * without data (unknown ticker, never ingested) throws.
@@ -643,7 +645,7 @@ export async function runTribunal(
     durationMs: 0,
     errors: [],
   };
-  const { allVotes = false, steady = false } = options;
+  const { allVotes = false, steady = false, save = true } = options;
   const ctx: RunContext = {
     llm,
     checker,
@@ -665,7 +667,7 @@ export async function runTribunal(
       return cached;
     }
     if (steady) ctx.previous = await findPublished(db, pack.ticker);
-    report.id = await insertRunning(db, pack);
+    if (save) report.id = await insertRunning(db, pack);
   } catch (e) {
     fail(ctx, e);
   }

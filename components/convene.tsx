@@ -4,6 +4,7 @@ import { WAIT } from "@/lib/live/state";
 import { CourtLink } from "./court-link";
 import { useCourt, type Answer } from "./courtroom";
 import { Pulse } from "./pulse";
+import { TrialsLeft } from "./trials-left";
 
 const link = "underline underline-offset-4";
 
@@ -65,27 +66,45 @@ function Reply({ answer, symbol }: { answer: Answer; symbol: string }) {
 }
 
 /** The button that starts a live trial, and the court's reply when it can't. */
-export function Convene({ again = false }: { again?: boolean }) {
+export function Convene({
+  again = false,
+  limited,
+}: {
+  again?: boolean;
+  /** Said first when there is little data on this stock. */
+  limited?: string;
+}) {
   const { symbol, asking, answer, convene } = useCourt();
   return (
-    <div className="mt-8 max-w-md">
-      <button
-        type="button"
-        onClick={convene}
-        disabled={asking}
-        className="rounded-full bg-white px-6 py-3.5 text-body font-medium text-ink transition-colors hover:bg-sky disabled:cursor-wait disabled:opacity-70"
-      >
-        {asking ? (
-          <span className="flex items-center gap-3">
-            Calling the court <Pulse />
-          </span>
-        ) : again ? (
-          "Convene a new trial"
-        ) : (
-          "Convene the tribunal"
-        )}
-      </button>
-      <div role="status" className="mt-4 text-small">
+    <div className="mt-8 max-w-lg">
+      {limited && (
+        <p
+          role="note"
+          className="mb-6 border-l-2 border-current pl-4 text-body"
+        >
+          {limited}
+        </p>
+      )}
+      <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:gap-5">
+        <button
+          type="button"
+          onClick={convene}
+          disabled={asking}
+          className="shrink-0 rounded-full bg-white px-6 py-3.5 text-body font-medium text-ink transition-colors hover:bg-sky disabled:cursor-wait disabled:opacity-70"
+        >
+          {asking ? (
+            <span className="flex items-center gap-3">
+              Calling the court <Pulse />
+            </span>
+          ) : again ? (
+            "Convene a new trial"
+          ) : (
+            "Convene the tribunal"
+          )}
+        </button>
+        <TrialsLeft asked={answer} />
+      </div>
+      <div role="status" className="mt-4 max-w-md text-small">
         {answer ? (
           <Reply answer={answer} symbol={symbol} />
         ) : (

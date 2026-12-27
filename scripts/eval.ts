@@ -1,8 +1,10 @@
 /**
  * Run the tribunal on the golden stocks (always fresh) and write
  * evals/results/<date>.md with automated checks and every report in full.
+ * Nothing reaches the reports table, and so the site (--no-publish, the default).
  *
  *   pnpm eval                    Groq, falling back to Gemini
+ *   pnpm eval --publish          also put the reports on the site, as a refresh would
  *   pnpm eval --provider groq    one provider for every agent, no fallback
  */
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -25,7 +27,11 @@ if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
 const { values: args } = parseArgs({
   args: process.argv.slice(2).filter((a) => a !== "--"),
-  options: { provider: { type: "string" } },
+  options: {
+    provider: { type: "string" },
+    publish: { type: "boolean", default: false },
+  },
+  allowNegative: true,
 });
 const provider = PROVIDER_NAMES.find((p) => p === args.provider);
 if (args.provider && !provider)
@@ -440,10 +446,22 @@ function render(results: Result[]): string {
 async function main() {
   const results: Result[] = [];
   const llm = provider ? callOnly(provider) : callLLM;
+  console.log(
+    args.publish
+      ? "Publishing: these reports will be on the site."
+      : "Not publishing: results go to evals/results only.",
+  );
   for (const [i, golden] of GOLDEN.entries()) {
     console.log(`[${i + 1}/${GOLDEN.length}] ${golden.ticker} (${golden.why})`);
     try {
-      const report = await runTribunal(golden.ticker, { force: true, llm });
+      const report = await runTribunal(golden.ticker, {
+        force: true,
+        // The site shows a stock's newest report. One that gets there must keep
+        // the published stance unless it is clear, like any other refresh.
+        save: args.publish,
+        steady: args.publish,
+        llm,
+      });
       console.log(
         `    ${report.status}: ${report.judge?.stance ?? "no verdict"}, ${totalTokens(report)} tokens, ${Math.round(report.durationMs / 1000)}s`,
       );

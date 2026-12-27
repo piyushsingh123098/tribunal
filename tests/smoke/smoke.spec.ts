@@ -117,6 +117,71 @@ test("the search palette opens a stock, by keyboard alone", async ({
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Tata");
 });
 
+test("the search palette finds any NSE company by name", async ({ page }) => {
+  const asked: string[] = [];
+  let down = false;
+  await page.route("**/api/search*", (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q")!;
+    asked.push(q);
+    if (down) return route.fulfill({ status: 503, json: {} });
+    return route.fulfill({
+      json:
+        q === "bajaj finance"
+          ? [{ symbol: "BAJFINANCE", name: "Bajaj Finance" }]
+          : [],
+    });
+  });
+  await page.goto("/");
+  await expect(async () => {
+    await page.keyboard.press("Control+k");
+    await expect(page.getByRole("combobox")).toBeFocused({ timeout: 1000 });
+  }).toPass();
+  const input = page.getByRole("combobox");
+
+  await input.pressSequentially("Bajaj Finance", { delay: 30 });
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await expect(page.getByRole("option")).toContainText("BAJFINANCE");
+  expect(asked, "one request, once typing stops").toEqual(["bajaj finance"]);
+
+  // Not found by name, but it can still be a symbol.
+  await input.fill("zzzz");
+  await expect(page.getByRole("option")).toContainText("Look up ZZZZ");
+  await input.fill("no such company");
+  await expect(page.getByText("No NSE company found for")).toBeVisible();
+
+  down = true;
+  await input.fill("some other company");
+  await expect(
+    page.getByText("Names can't be looked up right now."),
+  ).toBeVisible();
+
+  // Already answered, so it isn't asked again.
+  const before = asked.length;
+  await input.fill("bajaj finance");
+  await expect(page.getByRole("option")).toContainText("BAJFINANCE");
+  expect(asked).toHaveLength(before);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/stock/BAJFINANCE");
+});
+
+test("a stock with little data says so before the button", async ({ page }) => {
+  await page.goto("/stock/BAJFINANCE");
+  const warning = page.getByRole("note").filter({
+    hasText: "Limited data for this stock: the verdict will be less reliable",
+  });
+  await expect(warning).toContainText("no recent headlines were found");
+  const button = page.getByRole("button", { name: "Convene the tribunal" });
+  await expect(button).toBeEnabled();
+  expect((await warning.boundingBox())!.y).toBeLessThan(
+    (await button.boundingBox())!.y,
+  );
+  await sound(page);
+
+  await page.goto("/stock/TCS");
+  await expect(button).toBeVisible();
+  await expect(warning).toHaveCount(0);
+});
+
 test("an unknown address gives the 404 page", async ({ page }) => {
   const res = await page.goto("/nowhere");
   expect(res?.status()).toBe(404);
@@ -134,6 +199,45 @@ test("a stock that can't exist says so", async ({ page }) => {
     "can't be an NSE symbol",
   );
   await sound(page);
+});
+
+test("the button shows what is left of today's trials, without moving", async ({
+  page,
+}) => {
+  let answer = () => {};
+  let answered: Promise<void>;
+  await page.route("**/api/trials-left", async (route) => {
+    await answered;
+    await route.fulfill({
+      json: {
+        open: true,
+        day: { left: 2, limit: 3 },
+        visitor: { left: 1, limit: 2 },
+        resetsAt: new Date(Date.now() + 5.8 * 3_600_000).toISOString(),
+      },
+    });
+  });
+  for (const [path, width] of [
+    ["TCS", 390],
+    ["TCS", 1280],
+    ["ZYDUSLIFE", 1280],
+  ] as const) {
+    answered = new Promise((done) => (answer = done));
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/stock/${path}`);
+    const button = page.getByRole("button", { name: "Convene the tribunal" });
+    const wait = page.getByText("You can watch the debate");
+    const before = [await button.boundingBox(), await wait.boundingBox()];
+    answer();
+    const note = page.getByRole("note", { name: "Trials left today" });
+    await expect(note).toHaveText(
+      "2 of 3 live trials left today, 1 for you.Resets at midnight IST, in 6 hours.",
+    );
+    expect([await button.boundingBox(), await wait.boundingBox()]).toEqual(
+      before,
+    );
+    await sound(page);
+  }
 });
 
 test("when the day's trials are used up, the button says so", async ({

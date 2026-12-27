@@ -1,16 +1,9 @@
 import { InvalidTickerError } from "@/lib/data/errors";
 import { normalizeTicker } from "@/lib/data/ticker";
 import { getAdminClient } from "@/lib/db/server";
-import { getSupabaseAdminEnv } from "@/lib/env";
-import { getLiveEnv } from "@/lib/env.live";
-import { convene, visitorHash, type Convened } from "@/lib/live/claim";
+import { convene, type Convened } from "@/lib/live/claim";
 import { getLaunch } from "@/lib/live/launch";
-
-/** Set by Vercel, which overwrites what a visitor sends. */
-const addressOf = (req: Request) =>
-  req.headers.get("x-real-ip") ??
-  req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-  "unknown";
+import { getLimits, visitorOf } from "@/lib/live/visitor";
 
 const STATUS: Record<Convened["state"], number> = {
   started: 202,
@@ -33,15 +26,10 @@ export async function POST(
     return Response.json({ state: "closed" }, { status: 403 });
   try {
     const ticker = normalizeTicker((await params).symbol);
-    const env = getLiveEnv();
-    const key = getSupabaseAdminEnv().SUPABASE_SECRET_KEY;
-    const answer = await convene(ticker, visitorHash(addressOf(req), key), {
+    const answer = await convene(ticker, visitorOf(req), {
       db: getAdminClient(),
       launch: getLaunch(),
-      limits: {
-        perDay: env.LIVE_RUNS_PER_DAY,
-        perVisitor: env.LIVE_RUNS_PER_VISITOR,
-      },
+      limits: getLimits(),
     });
     return Response.json(answer, { status: STATUS[answer.state] });
   } catch (e) {

@@ -28,7 +28,7 @@ Every step is checked. A failed check gets that agent one redo; the better of th
 | Every argument    | The Judge gives exactly one weight to each argument. Code sets "not answered" where no rebuttal addressed it.                                                                                     | Ask again                                                                         |
 | Rebuttal fidelity | The small model checks that each "failed" or "weakened" factor describes what the other side said about that argument.                                                                            | Redo, then flag                                                                   |
 | Conditions        | "What would change the view" has at least one condition each way; each compares two pack values or gives one with a trend, isn't already true, and can actually happen.                           | Redo with a list of conditions that aren't true today; then drop what still fails |
-| Data limitations  | If the Judge lists none but the pack has MISSING items or notes, code copies them in.                                                                                                             | Fill                                                                              |
+| Data limitations  | If the Judge lists none but the pack has MISSING items or notes, code copies them in. Below 80% of the figures (bank facts aside) or 3 headlines, code always adds a warning.                     | Fill                                                                              |
 
 ## Stance and confidence (code, not the model)
 
@@ -55,6 +55,7 @@ Redos drive the spread: IEX and INFY needed 2-3, DMART 4. On Gemini for the deba
 
 ## Known limits
 
+- **Weak headlines**: lists of fund holdings and plain price moves can still get past the news filter.
 - **Comparison words**: an item citing two facts passes even if it doesn't compare them.
 - **gpt-oss-20b**, the third news-check fallback, raises false alarms on some fair claims (an opinion or a cited company figure counted as an added fact). It runs only when both Gemini models fail.
 - **Rebuttals aren't checked for momentum**: a side can still answer a business argument with price moves; only openings and decisive factors are covered.

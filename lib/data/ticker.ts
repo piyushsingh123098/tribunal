@@ -15,6 +15,15 @@ export function normalizeTicker(input: string): string {
   return `${s}.NS`;
 }
 
+/**
+ * Text that could be a company's name, tidied so that the same question is
+ * always asked in the same words. Null if it can't be one.
+ */
+export function asCompanyQuery(text: string): string | null {
+  const query = text.trim().replace(/\s+/g, " ").toLowerCase();
+  return /^[\p{L}\p{N}][\p{L}\p{N} &.,'()-]{1,39}$/u.test(query) ? query : null;
+}
+
 /** "IEX.NS" → "IEX". */
 export function symbolOf(ticker: string): string {
   return normalizeTicker(ticker).slice(0, -3);

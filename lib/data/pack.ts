@@ -51,6 +51,8 @@ export type DataPack = {
   facts: Fact[]; // present facts only, in FACT_DEFS order
   news: NewsItem[]; // N1..Nn, newest first, max 15
   missing: string[]; // labels of facts that are null or were rejected (with reason)
+  /** Said on the page and in the report's limitations when there is little to go on. */
+  limited?: string;
 };
 
 type Format =
@@ -492,6 +494,25 @@ export const FACT_DEFS: readonly FactDef[] = [
 ];
 
 export const MAX_PACK_NEWS = 15;
+/** Below either of these the page and the report warn that the data is thin. */
+export const MIN_COVERAGE = 0.8;
+export const MIN_PACK_NEWS = 3;
+export const LIMITED_DATA =
+  "Limited data for this stock: the verdict will be less reliable";
+
+/** The warning, or undefined. Bank facts don't count: they are filled in by hand. */
+export function limitedData(
+  classified: ClassifiedFact[],
+  headlines: number,
+): string | undefined {
+  const wanted = classified.filter(
+    (c) => c.def.group !== "Banking" && c.status !== "not_applicable",
+  );
+  const found = wanted.filter((c) => c.status === "present").length;
+  if (found >= MIN_COVERAGE * wanted.length && headlines >= MIN_PACK_NEWS)
+    return undefined;
+  return `${LIMITED_DATA}. ${found} of ${wanted.length} figures and ${headlines || "no"} recent ${headlines === 1 ? "headline" : "headlines"} were found.`;
+}
 /** Extra rows to load so headlines left out of the pack get replaced. */
 const SPARE_NEWS = 45;
 
@@ -757,7 +778,9 @@ export function assembleDataPack(
       url: n.url,
     }));
 
+  const limited = limitedData(classified, newsItems.length);
   return {
+    ...(limited ? { limited } : {}),
     ticker: stock.ticker,
     name: stock.name,
     sector: stock.sector,

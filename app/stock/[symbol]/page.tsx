@@ -147,7 +147,7 @@ function Report({ report, due }: { report: ReportView; due: boolean }) {
         stance={stance}
         borderline={borderline}
         lean={kept_stance?.lean}
-        action={due && <Convene again />}
+        action={due && <Convene again limited={report.limited} />}
       />
       <SectionNav links={REPORT_LINKS} />
 
@@ -323,11 +323,13 @@ function EvidenceBody({
 /** What the data couldn't show: the gaps, and what the Judge said about them. */
 function Limits({ pack, said = [] }: { pack: PackView; said?: string[] }) {
   const items = [
+    ...(pack.limited ? [pack.limited] : []),
     ...pack.missing.map((m) => `Missing: ${m}`),
     // The Judge's own words, unless they only repeat the lists above.
     ...said.filter(
       (s) =>
         !/^none\b/i.test(s) &&
+        s !== pack.limited &&
         !pack.missing.some((m) => s.includes(m)) &&
         !pack.notes.some((n) => n.label === s),
     ),
@@ -365,8 +367,10 @@ function Limits({ pack, said = [] }: { pack: PackView; said?: string[] }) {
 function DataOnly({ pack }: { pack: PackView }) {
   return (
     <>
-      <StockHero pack={pack} action={<Convene />} />
-      {pack.missing.length + pack.notes.length > 0 && <Limits pack={pack} />}
+      <StockHero pack={pack} action={<Convene limited={pack.limited} />} />
+      {(pack.limited || pack.missing.length + pack.notes.length > 0) && (
+        <Limits pack={pack} />
+      )}
       <Section
         id="evidence"
         label="Evidence"
