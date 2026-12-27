@@ -10,7 +10,7 @@ import { StanceSeal } from "./stance-seal";
 import { Weights } from "./weights";
 
 const WIDTH = {
-  bull: "w-52 md:w-88 -top-52 md:-top-84 right-2",
+  bull: "w-60 md:w-104 -top-48 md:-top-84 right-2",
   bear: "w-32 md:w-56 -top-48 md:-top-80 right-6 md:right-16",
   judge: "w-28 md:w-52 -top-44 md:-top-76 right-8 md:right-20",
 };
@@ -23,7 +23,7 @@ export function TodaysCase({ report }: { report: ReportView }) {
     <Seen className="relative">
       <LensSculpture
         name={statue}
-        sizes="(min-width: 768px) 352px, 208px"
+        sizes="(min-width: 768px) 416px, 240px"
         className={`absolute ${WIDTH[statue]}`}
       />
       <article data-ground="dark" className="card-blue">

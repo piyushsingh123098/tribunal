@@ -4,6 +4,7 @@
  * contrast, light grain.
  *
  *   pnpm art                        public/art/raw/* -> public/art/
+ *   pnpm art --only bull            one photo, leaving the others' files alone
  *   pnpm art --in dir --out dir     anywhere else
  *
  * Writes <name>-<width> as AVIF and WebP at two widths, and the sizes the
@@ -19,13 +20,16 @@ import {
 import { join, parse } from "node:path";
 import { parseArgs } from "node:util";
 import sharp from "sharp";
+import { REPAIRS, type Repair } from "./art-repairs";
 
 const DEFAULT_OUT = "public/art";
+const MANIFEST = "lib/view/art.json";
 const { values: args } = parseArgs({
   args: process.argv.slice(2).filter((a) => a !== "--"),
   options: {
     in: { type: "string", default: "public/art/raw" },
     out: { type: "string", default: DEFAULT_OUT },
+    only: { type: "string" },
   },
 });
 
@@ -195,26 +199,224 @@ async function findSubject(file: string) {
     .toBuffer();
 }
 
+/** A smooth closed curve through the points, as an SVG path. */
+function curve(points: Repair["feet"][number]) {
+  const at = (i: number) => points[(i + points.length) % points.length]!;
+  const steps = points.map(([x, y], i) => {
+    const [before, next, after] = [at(i - 1), at(i + 1), at(i + 2)];
+    const a = [x + (next[0] - before[0]) / 6, y + (next[1] - before[1]) / 6];
+    const b = [next[0] - (after[0] - x) / 6, next[1] - (after[1] - y) / 6];
+    return `C${a} ${b} ${next}`;
+  });
+  return `M${at(0)} ${steps.join(" ")}Z`;
+}
+
+/** White where the shapes are, one channel, the size of the photo. */
+const drawn = (shapes: string, [width, height]: Repair["size"], blur: number) =>
+  sharp(
+    Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%"/><g fill="#fff">${shapes}</g></svg>`,
+    ),
+  )
+    .blur(blur)
+    .extractChannel("red")
+    .raw()
+    .toBuffer();
+
+/** Draw the hidden foot into the photo, fading into what can be seen of the leg. */
+async function restoreFoot(photo: Buffer, { size, copy }: Repair) {
+  if (!copy) return photo;
+  const { left, top, width, height, by, below } = copy;
+  const to = { left: left + by[0], top: top + by[1] };
+  const edge = below.map((p) => p.join()).join(" ");
+  const shown = await drawn(
+    `<polygon points="${edge} ${size[0]},${size[1]} 0,${size[1]}"/>`,
+    size,
+    2.5,
+  );
+  const alpha = await sharp(shown, {
+    raw: { width: size[0], height: size[1], channels: 1 },
+  })
+    .extract({ ...to, width, height })
+    .toColourspace("b-w")
+    .raw()
+    .toBuffer();
+  const foot = await sharp(photo)
+    .extract({ left, top, width, height })
+    .joinChannel(alpha, { raw: { width, height, channels: 1 } })
+    .png()
+    .toBuffer();
+  return sharp(photo)
+    .composite([{ input: foot, ...to }])
+    .removeAlpha()
+    .png()
+    .toBuffer();
+}
+
+/** Mean colour of the chosen pixels within `r` of each pixel; null where there are none. */
+function meansAround(
+  photo: Buffer,
+  chosen: (i: number) => boolean,
+  width: number,
+  r: number,
+) {
+  const height = photo.length / 3 / width;
+  // Running sums over all pixels above and to the left: red, green, blue, count.
+  const row = (width + 1) * 4;
+  const sums = new Float64Array(row * (height + 1));
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      const at = (y + 1) * row + (x + 1) * 4;
+      const use = chosen(i) ? 1 : 0;
+      for (let c = 0; c < 4; c++)
+        sums[at + c] =
+          (c < 3 ? photo[i * 3 + c]! : 1) * use +
+          sums[at + c - 4]! +
+          sums[at + c - row]! -
+          sums[at + c - row - 4]!;
+    }
+  return (i: number) => {
+    const [x, y] = [i % width, Math.floor(i / width)];
+    const [x0, x1] = [Math.max(0, x - r), Math.min(width, x + r + 1)];
+    const [y0, y1] = [Math.max(0, y - r), Math.min(height, y + r + 1)];
+    const sum = [0, 1, 2, 3].map(
+      (c) =>
+        sums[y1 * row + x1 * 4 + c]! -
+        sums[y0 * row + x1 * 4 + c]! -
+        sums[y1 * row + x0 * 4 + c]! +
+        sums[y0 * row + x0 * 4 + c]!,
+    );
+    return sum[3]! < 1 ? null : sum.slice(0, 3).map((v) => v / sum[3]!);
+  };
+}
+
+/** Pixels on either side of the found edge that may be part backdrop. */
+const EDGE_IN = 5;
+const EDGE_OUT = 3;
+/** Below this colour distance the found edge stands; from twice it, the colours decide. */
+const DISTINCT = 40;
+
+/**
+ * Work out how much of each edge pixel is backdrop from the colours on both
+ * sides, and take that part out of its colour, so no pale rim is left.
+ */
+function refineEdge(photo: Buffer, mask: Buffer, width: number, floor: number) {
+  const hard = Buffer.from(mask.map((v) => (v > 127 ? 255 : 0)));
+  const core = spreadTone(hard, width, EDGE_IN, Math.min);
+  const reach = spreadTone(hard, width, EDGE_OUT, Math.max);
+  const end = floor * width;
+  const inside = meansAround(photo, (i) => core[i]! > 0, width, 14);
+  const outside = meansAround(photo, (i) => !reach[i] && i < end, width, 14);
+  const colours = Buffer.from(photo);
+  const alpha = Buffer.from(mask);
+  for (let i = 0; i < end; i++) {
+    if (core[i]) alpha[i] = 255;
+    if (core[i] || !reach[i]) continue;
+    const [front, back] = [inside(i), outside(i)];
+    if (!front || !back) continue;
+    const apart = front.map((v, c) => v - back[c]!);
+    const distance = Math.hypot(...apart);
+    const trust = Math.min(1, distance / DISTINCT - 1);
+    if (trust <= 0) continue;
+    const along = apart.reduce(
+      (sum, d, c) => sum + d * (photo[i * 3 + c]! - back[c]!),
+      0,
+    );
+    const share = Math.min(1, Math.max(0, along / distance ** 2));
+    const shown = Math.min(1, Math.max(0, (share - 0.15) / 0.5));
+    alpha[i] = Math.round(shown * 255 * trust + mask[i]! * (1 - trust));
+    for (let c = 0; c < 3; c++) {
+      const own = photo[i * 3 + c]!;
+      const pure =
+        share < 0.35 ? front[c]! : (own - (1 - share) * back[c]!) / share;
+      colours[i * 3 + c] = Math.min(
+        255,
+        Math.max(0, pure * trust + own * (1 - trust)),
+      );
+    }
+  }
+  return { colours, alpha };
+}
+
+/** Apply a photo's repair to it and to the mask that the search found. */
+async function mend(photo: Buffer, found: Buffer, repair: Repair) {
+  const { size, floor } = repair;
+  const [width, height] = size;
+  const polygons = (all: Repair["solid"]) =>
+    drawn(
+      all.map((p) => `<polygon points="${p.join(" ")}"/>`).join(""),
+      size,
+      0.6,
+    );
+  const [solid, gaps] = await Promise.all([
+    polygons(repair.solid),
+    polygons(repair.gaps),
+  ]);
+  const settle = (mask: Buffer) =>
+    Buffer.from(
+      mask.map((v, i) => Math.min(Math.max(v, solid[i]!), 255 - gaps[i]!)),
+    );
+  const restored = await sharp(await restoreFoot(photo, repair))
+    .raw()
+    .toBuffer();
+  const refined = refineEdge(restored, settle(found), width, floor);
+  const alpha = settle(refined.alpha);
+  // The search had no say there, so neither has its colour.
+  for (let i = 0; i < solid.length; i++)
+    if (solid[i]! > 127)
+      restored.copy(refined.colours, i * 3, i * 3, i * 3 + 3);
+  // From the floor down, the outlines decide.
+  const shapes = repair.feet.map((f) => `<path d="${curve(f)}"/>`).join("");
+  const outlined = await drawn(shapes, size, 0.7);
+  outlined.copy(alpha, floor * width, floor * width);
+  const image = await sharp(refined.colours, {
+    raw: { width, height, channels: 3 },
+  })
+    .png()
+    .toBuffer();
+  return { image, mask: alpha };
+}
+
 /** The photo with a transparent backdrop, trimmed to the sculpture. */
 async function cutOut(file: string) {
+  const repair = REPAIRS[parse(file).name];
   const meta = await sharp(file).metadata();
   const upright = sharp(file).rotate();
   if (meta.hasAlpha) return upright.trim().png().toBuffer();
   const { data, info } = await upright
     .removeAlpha()
     .toBuffer({ resolveWithObject: true });
-  const mask = await sharp(await findSubject(file))
-    .resize(info.width, info.height, { fit: "fill" })
+  if (repair && repair.size.join() !== [info.width, info.height].join())
+    throw new Error(`${file}: its outlines were drawn on another photo`);
+  // Enlarged evenly, so rounding can leave it a row or column short.
+  const large = await sharp(await findSubject(file))
+    .resize(info.width, info.height, { fit: "inside" })
+    .png()
+    .toBuffer({ resolveWithObject: true });
+  const found = await sharp(large.data)
+    .extend({
+      right: info.width - large.info.width,
+      bottom: info.height - large.info.height,
+      extendWith: "copy",
+    })
     .toColourspace("b-w")
     .raw()
     .toBuffer();
-  const cut = await sharp(data)
+  const { image, mask } = repair
+    ? await mend(data, found, repair)
+    : { image: data, mask: found };
+  const cut = await sharp(image)
     .joinChannel(mask, {
       raw: { width: info.width, height: info.height, channels: 1 },
     })
     .png()
     .toBuffer();
-  return sharp(cut).trim().png().toBuffer();
+  return sharp(cut)
+    .trim()
+    .flop(repair?.mirror ?? false)
+    .png()
+    .toBuffer();
 }
 
 /** A tile of film grain that changes tones by a few percent. */
@@ -231,9 +433,9 @@ const grain = (width: number, height: number) =>
     .png()
     .toBuffer();
 
-async function treat(cut: Buffer, wanted: number) {
+async function treat(cut: Buffer, wanted: number, soft = false) {
   const { data: sized, info } = await sharp(cut)
-    .resize(wanted, undefined, { withoutEnlargement: true })
+    .resize(wanted, undefined, { fit: "inside", withoutEnlargement: true })
     .png()
     .toBuffer({ resolveWithObject: true });
   const { width, height } = info;
@@ -241,8 +443,8 @@ async function treat(cut: Buffer, wanted: number) {
   const grey = await sharp(sized)
     .flatten({ background: "#777777" })
     .greyscale()
-    .normalise({ lower: 2, upper: 98 })
-    .linear(1.05, 4)
+    .normalise(soft ? { lower: 1, upper: 99.5 } : { lower: 2, upper: 98 })
+    .linear(soft ? 0.84 : 1.05, soft ? 26 : 4)
     .toColourspace("srgb")
     .png()
     .toBuffer();
@@ -265,8 +467,10 @@ async function main() {
     console.log(`No ${args.in} folder yet: add the source photos there first.`);
     return;
   }
-  const files = readdirSync(args.in).filter((f) =>
-    /\.(?:jpe?g|png|tiff?|webp)$/i.test(f),
+  const files = readdirSync(args.in).filter(
+    (f) =>
+      /\.(?:jpe?g|png|tiff?|webp)$/i.test(f) &&
+      (!args.only || parse(f).name === args.only),
   );
   if (!files.length) return console.log(`No images in ${args.in}.`);
   mkdirSync(args.out, { recursive: true });
@@ -274,7 +478,7 @@ async function main() {
   const manifest: Record<
     string,
     { width: number; height: number; widths: number[] }
-  > = {};
+  > = args.only ? JSON.parse(readFileSync(MANIFEST, "utf8")) : {};
 
   for (const file of files) {
     const { name } = parse(file);
@@ -284,7 +488,11 @@ async function main() {
     const widths: number[] = [];
     let size = { width: 0, height: 0 };
     for (const wanted of WIDTHS) {
-      const { image, width, height } = await treat(cut, wanted);
+      const { image, width, height } = await treat(
+        cut,
+        wanted,
+        REPAIRS[name]?.soft,
+      );
       if (widths.includes(width)) continue;
       if (width < wanted)
         console.warn(`${file}: the sculpture is only ${width}px wide`);
@@ -300,10 +508,7 @@ async function main() {
     console.log(`${file} -> ${name}-{${widths.join(",")}}.{avif,webp}`);
   }
   if (args.out === DEFAULT_OUT)
-    writeFileSync(
-      "lib/view/art.json",
-      `${JSON.stringify(manifest, null, 2)}\n`,
-    );
+    writeFileSync(MANIFEST, `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
 main().catch((e: unknown) => {

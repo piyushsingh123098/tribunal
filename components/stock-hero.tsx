@@ -10,9 +10,9 @@ import { LensSculpture } from "./sculpture";
 import { Seen } from "./seen";
 import { SiteHeader } from "./site-header";
 
-/** Each photo has its own shape; these make them stand equally tall. */
+/** Each photo has its own shape; these make them stand equally tall. The bull has no base, so it stands on the price card. */
 const STATUE_WIDTH: Record<SculptureName, string> = {
-  bull: "w-64 md:w-136 -right-10 md:right-0 top-14 md:top-24",
+  bull: "w-72 md:w-88 lg:w-136 right-0 top-16 md:top-auto md:bottom-0",
   bear: "w-36 md:w-92 right-4 md:right-20 top-14 md:top-16",
   judge: "w-36 md:w-80 right-4 md:right-28 top-14 md:top-14",
 };
@@ -42,50 +42,53 @@ export function StockHero({
       <DotField className="absolute inset-x-0 top-0 h-190 w-full" />
       <SiteHeader />
       <div className="relative mx-auto max-w-7xl px-4 md:px-8">
-        <LensSculpture
-          name={statue}
-          sizes="(min-width: 768px) 544px, 288px"
-          className={`absolute ${STATUE_WIDTH[statue]}`}
-        />
-        <div className="relative max-w-2xl pt-80 pb-14 md:pt-44 md:pb-20">
-          <p className="flex flex-wrap gap-2">
-            <span className="pill bg-white font-medium text-ink">
-              NSE: {symbol}
-            </span>
-            {[sector, industry].map(
-              (x) =>
-                x && (
-                  <span key={x} className="pill border border-fg/40">
-                    {x}
-                  </span>
-                ),
-            )}
-          </p>
-          <h1 className="mt-6 text-head tight md:text-display">{name}</h1>
-          <p className="mt-6 max-w-md text-body md:text-lead">
-            {stance ? (
-              <>
-                A Bull and a Bear argued over this stock using data from {asOf}.{" "}
-                {lean ? (
-                  <>
-                    The Judge leaned {lean}, not clearly enough to change the
-                    published stance: {stance}.
-                  </>
-                ) : (
-                  <>
-                    The Judge&apos;s verdict: {stance}
-                    {borderline && ", borderline"}.
-                  </>
-                )}
-              </>
-            ) : (
-              <>
-                The data from {asOf} is in. The Bull and the Bear haven&apos;t
-                argued over this stock yet.
-              </>
-            )}
-          </p>
-          {action}
+        <div className="relative">
+          <LensSculpture
+            name={statue}
+            sizes="(min-width: 768px) 544px, 288px"
+            className={`absolute ${STATUE_WIDTH[statue]}`}
+          />
+          <div className="relative max-w-2xl pt-80 pb-14 md:pt-44 md:pb-20">
+            <p className="flex flex-wrap gap-2">
+              <span className="pill bg-white font-medium text-ink">
+                NSE: {symbol}
+              </span>
+              {[sector, industry].map(
+                (x) =>
+                  x && (
+                    <span key={x} className="pill border border-fg/40">
+                      {x}
+                    </span>
+                  ),
+              )}
+            </p>
+            <h1 className="mt-6 text-head tight md:text-display">{name}</h1>
+            <p className="mt-6 max-w-md text-body md:text-lead">
+              {stance ? (
+                <>
+                  A Bull and a Bear argued over this stock using data from{" "}
+                  {asOf}.{" "}
+                  {lean ? (
+                    <>
+                      The Judge leaned {lean}, not clearly enough to change the
+                      published stance: {stance}.
+                    </>
+                  ) : (
+                    <>
+                      The Judge&apos;s verdict: {stance}
+                      {borderline && ", borderline"}.
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  The data from {asOf} is in. The Bull and the Bear haven&apos;t
+                  argued over this stock yet.
+                </>
+              )}
+            </p>
+            {action}
+          </div>
         </div>
         <Seen>
           <div className="card-blue grid gap-10 lg:grid-cols-[20rem_1fr] lg:gap-16">

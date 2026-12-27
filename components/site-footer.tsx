@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 const ART = [
-  ["Bull", "The Met", "https://www.metmuseum.org/art/collection/search/198568"],
+  ["Bull", "The Met", "https://www.metmuseum.org/art/collection/search/205161"],
   ["Bear", "Cleveland Museum of Art", "https://clevelandart.org/art/1947.576"],
   [
     "Judge",

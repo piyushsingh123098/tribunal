@@ -19,7 +19,7 @@ const STAGES: {
     what: "Makes the best honest case for the stock. Every point must cite a numbered fact or headline.",
     mark: "bg-bull",
     from: "-80px",
-    size: "w-34 md:w-[88%] -scale-x-100",
+    size: "w-34 md:w-full -scale-x-100",
   },
   {
     who: "Bear",

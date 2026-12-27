@@ -27,7 +27,7 @@ const FILES: Record<SculptureName, () => Promise<Buffer>> = {
 };
 /** Height on the card, and how far from its right edge. */
 const PLACE: Record<SculptureName, { height: number; right: number }> = {
-  bull: { height: 400, right: 16 },
+  bull: { height: 360, right: 24 },
   bear: { height: 500, right: 90 },
   judge: { height: 500, right: 60 },
 };
