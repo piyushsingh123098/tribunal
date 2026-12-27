@@ -11,7 +11,7 @@ import type { TribunalEvent } from "@/lib/agents/tribunal";
 import { verifyOpening } from "@/lib/agents/verify";
 import { toPackView } from "@/lib/view/report";
 import { toLiveEvent, type LiveEvent } from "./events";
-import { applyRows, START, statusLine, type EventRow } from "./state";
+import { applyRows, isNews, START, statusLine, type EventRow } from "./state";
 
 const at = (seq: number) =>
   new Date(Date.UTC(2026, 11, 24, 5, 0, seq * 10)).toISOString();
@@ -46,6 +46,24 @@ const split = publishVotes(
 ).verdict;
 
 describe("a live trial's state", () => {
+  it("tells news from work in progress", () => {
+    const checked = (caught: string[]): LiveEvent => ({
+      type: "checked",
+      step: "bull.opening",
+      caught,
+      redo: false,
+    });
+    const quiet: LiveEvent[] = [
+      { type: "gathering" },
+      pack,
+      { type: "started", step: "bull.opening" },
+      checked([]),
+    ];
+    expect(quiet.filter(isNews)).toEqual([]);
+    const news = [checked(["x"]), ...openings, ...rebuttals, cast(1)];
+    expect([...news, { type: "saved" } as const].every(isNews)).toBe(true);
+  });
+
   it("moves through the five stages, noting when each ended", () => {
     const all = rows(
       pack,

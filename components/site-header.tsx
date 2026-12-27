@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { Suspense } from "react";
 import { SHOWCASE_SYMBOLS } from "@/lib/data/showcase";
 import { loadDocket } from "@/lib/view/docket";
+import { CourtLink } from "./court-link";
 import { Search, type Listing } from "./search";
 
 const NO_NAMES: Listing[] = SHOWCASE_SYMBOLS.map((s) => ({
@@ -31,22 +31,28 @@ export function SiteHeader() {
       data-ground="dark"
       className="relative z-10 mx-auto flex max-w-7xl items-center justify-between px-4 pt-5 md:px-8"
     >
-      <Link href="/" className="py-2 text-lead tight">
+      <CourtLink
+        href="/"
+        title="Every stock gets a trial."
+        className="py-2 text-lead tight"
+      >
         Tribunal
-      </Link>
+      </CourtLink>
       <nav aria-label="Site" className="flex items-center gap-1 text-small">
-        <Link
+        <CourtLink
           href="/#docket"
+          title="The docket"
           className="rounded-full px-3 py-2.5 transition-colors hover:bg-white/15"
         >
           Docket
-        </Link>
-        <Link
+        </CourtLink>
+        <CourtLink
           href="/method"
+          title="How a trial works"
           className="mr-2 rounded-full px-3 py-2.5 transition-colors hover:bg-white/15"
         >
           Method
-        </Link>
+        </CourtLink>
         <Suspense fallback={<Search stocks={NO_NAMES} />}>
           <DocketSearch />
         </Suspense>

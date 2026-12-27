@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { CourtLink } from "./court-link";
 
 const ART = [
   ["Bull", "The Met", "https://www.metmuseum.org/art/collection/search/205161"],
@@ -35,14 +35,18 @@ export function SiteFooter() {
         </p>
         <ul className="grid content-start gap-3">
           <li>
-            <Link href="/#docket" className={link}>
+            <CourtLink href="/#docket" title="The docket" className={link}>
               The docket
-            </Link>
+            </CourtLink>
           </li>
           <li>
-            <Link href="/method" className={link}>
+            <CourtLink
+              href="/method"
+              title="How a trial works"
+              className={link}
+            >
               How it works, in full
-            </Link>
+            </CourtLink>
           </li>
           <li>
             <a

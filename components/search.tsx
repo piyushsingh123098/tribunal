@@ -3,11 +3,23 @@
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import type { Stance } from "@/lib/agents/schemas";
+import { Pulse } from "./pulse";
 
 export type Listing = { symbol: string; name: string; stance?: Stance };
 
 const OPEN = "tribunal:search";
-const SearchPalette = dynamic(() => import("./search-palette"), { ssr: false });
+const SearchPalette = dynamic(() => import("./search-palette"), {
+  ssr: false,
+  loading: () => (
+    <span
+      role="status"
+      className="fixed inset-x-4 top-[12vh] z-40 mx-auto flex h-16 max-w-xl items-center justify-center rounded-lg bg-white text-ink"
+    >
+      <span className="sr-only">Opening the search</span>
+      <Pulse />
+    </span>
+  ),
+});
 
 const Glass = () => (
   <svg aria-hidden viewBox="0 0 16 16" className="size-4 shrink-0">

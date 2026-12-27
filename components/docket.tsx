@@ -1,11 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { flushSync } from "react-dom";
 import type { DocketEntry } from "@/lib/view/docket";
 import { day, rupees } from "@/lib/view/format";
 import { layOut, TILES } from "@/lib/view/tiles";
+import { CourtLink } from "./court-link";
 import { StanceSeal } from "./stance-seal";
 import { Trend } from "./trend";
 import { Weights } from "./weights";
@@ -46,8 +46,11 @@ function Tile({ entry, wide }: { entry: DocketEntry; wide: boolean }) {
       ? "card-blue"
       : "bg-white";
   return (
-    <Link
+    <CourtLink
       href={`/stock/${symbol}`}
+      title={name}
+      opens
+      data-case
       data-ground={ground}
       className={`group relative isolate flex h-full min-h-60 flex-col overflow-hidden rounded-lg p-4 text-fg transition-[translate,border-color] duration-300 hover:-translate-y-1 md:p-6 ${skin}`}
     >
@@ -63,7 +66,7 @@ function Tile({ entry, wide }: { entry: DocketEntry; wide: boolean }) {
         </div>
         {verdict && (
           <div
-            className={`shrink-0 ${wide ? "w-28 md:w-36" : "hidden w-24 sm:block"}`}
+            className={`case-seal shrink-0 ${wide ? "w-28 md:w-36" : "hidden w-24 sm:block"}`}
           >
             <StanceSeal
               stance={verdict.stance}
@@ -99,7 +102,7 @@ function Tile({ entry, wide }: { entry: DocketEntry; wide: boolean }) {
           </>
         )}
       </div>
-    </Link>
+    </CourtLink>
   );
 }
 
@@ -136,8 +139,8 @@ export function Docket({ entries }: { entries: DocketEntry[] }) {
         {shown.map((e, i) => (
           <li
             key={e.symbol}
-            className={spots[i]!.className}
-            style={{ viewTransitionName: `tile-${e.symbol}` }}
+            className={`slides ${spots[i]!.className}`}
+            style={{ "--name": `tile-${e.symbol}` } as React.CSSProperties}
           >
             <Tile entry={e} wide={spots[i]!.wide} />
           </li>

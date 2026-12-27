@@ -1,8 +1,8 @@
-import Link from "next/link";
 import { STATUES } from "@/lib/view/art";
 import { day } from "@/lib/view/format";
 import type { ReportView } from "@/lib/view/report";
 import { CitedText } from "./cited";
+import { CourtLink } from "./court-link";
 import { KeptNote } from "./kept-note";
 import { LensSculpture } from "./sculpture";
 import { Seen } from "./seen";
@@ -26,7 +26,7 @@ export function TodaysCase({ report }: { report: ReportView }) {
         sizes="(min-width: 768px) 416px, 240px"
         className={`absolute ${WIDTH[statue]}`}
       />
-      <article data-ground="dark" className="card-blue">
+      <article data-case data-ground="dark" className="card-blue">
         <div className="dots" />
         <div className="flex items-start justify-between gap-6">
           <div>
@@ -36,7 +36,7 @@ export function TodaysCase({ report }: { report: ReportView }) {
               NSE: {symbol}, {day(asOf)}
             </p>
           </div>
-          <div className="w-32 shrink-0 md:w-40">
+          <div className="case-seal w-32 shrink-0 md:w-40">
             <StanceSeal
               stance={verdict.stance}
               borderline={verdict.borderline}
@@ -70,12 +70,14 @@ export function TodaysCase({ report }: { report: ReportView }) {
             so the published verdict is Neutral.
           </p>
         ) : null}
-        <Link
+        <CourtLink
           href={`/stock/${symbol}`}
+          title={name}
+          opens
           className="mt-6 block rounded-full bg-white px-5 py-3 text-center text-small font-medium text-ink transition-colors hover:bg-sky"
         >
           Read the whole trial
-        </Link>
+        </CourtLink>
       </article>
     </Seen>
   );

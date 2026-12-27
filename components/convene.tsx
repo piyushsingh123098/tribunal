@@ -1,16 +1,17 @@
 "use client";
 
-import Link from "next/link";
 import { WAIT } from "@/lib/live/state";
+import { CourtLink } from "./court-link";
 import { useCourt, type Answer } from "./courtroom";
+import { Pulse } from "./pulse";
 
 const link = "underline underline-offset-4";
 
 function Reply({ answer, symbol }: { answer: Answer; symbol: string }) {
   const docket = (
-    <Link href="/#docket" className={link}>
+    <CourtLink href="/#docket" title="The docket" className={link}>
       finished trials
-    </Link>
+    </CourtLink>
   );
   switch (answer.state) {
     case "busy":
@@ -18,12 +19,13 @@ function Reply({ answer, symbol }: { answer: Answer; symbol: string }) {
         <>
           The court is hearing {answer.symbol}, and it holds one trial at a
           time.{" "}
-          <Link
+          <CourtLink
             href={`/stock/${encodeURIComponent(answer.symbol)}`}
+            title={answer.symbol}
             className={link}
           >
             Watch that one
-          </Link>
+          </CourtLink>
           , or ask again in a few minutes.
         </>
       );
@@ -73,11 +75,15 @@ export function Convene({ again = false }: { again?: boolean }) {
         disabled={asking}
         className="rounded-full bg-white px-6 py-3.5 text-body font-medium text-ink transition-colors hover:bg-sky disabled:cursor-wait disabled:opacity-70"
       >
-        {asking
-          ? "Calling the court…"
-          : again
-            ? "Convene a new trial"
-            : "Convene the tribunal"}
+        {asking ? (
+          <span className="flex items-center gap-3">
+            Calling the court <Pulse />
+          </span>
+        ) : again ? (
+          "Convene a new trial"
+        ) : (
+          "Convene the tribunal"
+        )}
       </button>
       <div role="status" className="mt-4 text-small">
         {answer ? (

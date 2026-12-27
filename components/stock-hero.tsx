@@ -9,12 +9,20 @@ import { PriceChart } from "./price-chart";
 import { LensSculpture } from "./sculpture";
 import { Seen } from "./seen";
 import { SiteHeader } from "./site-header";
+import { StanceSeal } from "./stance-seal";
 
 /** Each photo has its own shape; these make them stand equally tall. The bull has no base, so it stands on the price card. */
 const STATUE_WIDTH: Record<SculptureName, string> = {
   bull: "w-72 md:w-88 lg:w-136 right-0 top-16 md:top-auto md:bottom-0",
   bear: "w-36 md:w-92 right-4 md:right-20 top-14 md:top-16",
   judge: "w-36 md:w-80 right-4 md:right-28 top-14 md:top-14",
+};
+
+/** At the statue's feet, as on the share images. */
+const SEAL_RIGHT: Record<SculptureName, string> = {
+  bull: "md:right-72 md:left-auto lg:right-120",
+  bear: "md:right-80 md:left-auto lg:right-96",
+  judge: "md:right-80 md:left-auto lg:right-96",
 };
 
 /** The opening screen: who is on trial, over the price and three key figures. */
@@ -38,7 +46,10 @@ export function StockHero({
   const statue = STATUES[stance ?? "Neutral"];
   const asOf = day(pack.asOf);
   return (
-    <header data-ground="dark" className="relative overflow-hidden pb-10 sky">
+    <header
+      data-ground="dark"
+      className="case-header relative overflow-hidden pb-10 sky"
+    >
       <DotField className="absolute inset-x-0 top-0 h-190 w-full" />
       <SiteHeader />
       <div className="relative mx-auto max-w-7xl px-4 md:px-8">
@@ -48,6 +59,17 @@ export function StockHero({
             sizes="(min-width: 768px) 544px, 288px"
             className={`absolute ${STATUE_WIDTH[statue]}`}
           />
+          {stance && (
+            <div
+              className={`case-seal absolute top-44 left-0 w-28 md:top-auto md:bottom-10 lg:w-44 ${SEAL_RIGHT[statue]}`}
+            >
+              <StanceSeal
+                stance={stance}
+                borderline={borderline}
+                rim={`NSE ${symbol}`}
+              />
+            </div>
+          )}
           <div className="relative max-w-2xl pt-80 pb-14 md:pt-44 md:pb-20">
             <p className="flex flex-wrap gap-2">
               <span className="pill bg-white font-medium text-ink">

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { CourtLink } from "@/components/court-link";
 import { Notice } from "@/components/notice";
 import { SearchField } from "@/components/search";
 import { SiteFooter } from "@/components/site-footer";
@@ -16,9 +16,13 @@ export default function NotASymbol() {
           <p>
             Symbols use letters, digits, &amp; and -, like M&amp;M or
             BAJAJ-AUTO. Search by company name, or see the{" "}
-            <Link href="/#docket" className="underline underline-offset-4">
+            <CourtLink
+              href="/#docket"
+              title="The docket"
+              className="underline underline-offset-4"
+            >
               fifteen companies
-            </Link>{" "}
+            </CourtLink>{" "}
             on the docket.
           </p>
           <div className="mt-8">

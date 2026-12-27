@@ -399,3 +399,352 @@
     transform: translate(-18px, 14px) rotate(3deg);
   }
 }
+
+/* Waiting: one halftone dot, drawn as five, that swells from its middle. */
+.halftone {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18em;
+  height: 1em;
+  > span {
+    --size: calc(0.62em - var(--away) * 0.17em);
+    width: var(--size);
+    height: var(--size);
+    border-radius: 50%;
+    background: currentColor;
+    animation: breathe 2.4s ease-in-out infinite alternate;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .halftone > span {
+    animation: swell 1.1s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+    animation-delay: calc(var(--away) * 160ms - 1.1s);
+  }
+}
+@keyframes swell {
+  from {
+    transform: scale(0.35);
+  }
+  to {
+    transform: scale(1.15);
+  }
+}
+@keyframes breathe {
+  to {
+    opacity: 0.4;
+  }
+}
+
+/*
+ * Page changes, on the browser's own view transitions (components/crier.tsx).
+ * court: a navy panel sweeps over, says the next page's title, and clears.
+ * case:  the docket's tile itself opens into that panel, then into the header.
+ */
+.calling {
+  position: fixed;
+  z-index: 40;
+  bottom: 3.5rem;
+  left: 50%;
+  translate: -50%;
+  font-size: var(--text-lead);
+  visibility: hidden;
+}
+[data-calling] .calling {
+  visibility: visible;
+  transition: visibility 0s 250ms;
+}
+.crier-panel,
+.crier-title {
+  display: none;
+  position: fixed;
+  z-index: 35;
+}
+.crier-panel {
+  --edge: 96px;
+  inset: 0 calc(var(--edge) * -1);
+  /* Halftone edges: columns of dots that shrink away from the panel. */
+  background:
+    radial-gradient(circle, var(--color-navy) 11px, transparent 11.6px) right
+      64px top / 32px 24px repeat-y,
+    radial-gradient(circle, var(--color-navy) 8px, transparent 8.6px) right 36px
+      top 12px / 32px 24px repeat-y,
+    radial-gradient(circle, var(--color-navy) 4.5px, transparent 5px) right 8px
+      top / 32px 24px repeat-y,
+    radial-gradient(circle, var(--color-navy) 11px, transparent 11.6px) left
+      64px top / 32px 24px repeat-y,
+    radial-gradient(circle, var(--color-navy) 8px, transparent 8.6px) left 36px
+      top 12px / 32px 24px repeat-y,
+    radial-gradient(circle, var(--color-navy) 4.5px, transparent 5px) left 8px
+      top / 32px 24px repeat-y,
+    radial-gradient(circle, rgb(255 255 255 / 0.16) 1.3px, transparent 1.8px) 0
+      0 / 13px 13px content-box,
+    linear-gradient(var(--color-navy), var(--color-navy)) content-box;
+  padding-inline: 84px;
+}
+.crier-title {
+  inset: 0;
+  place-content: center;
+  padding: 1.5rem;
+  text-align: center;
+}
+:root:active-view-transition-type(court):not([data-calling]) .crier-panel {
+  display: block;
+}
+:root:active-view-transition-type(court, case):not([data-calling])
+  .crier-title {
+  display: grid;
+}
+
+/* Tiles slide apart when the docket is filtered. */
+.slides {
+  view-transition-name: var(--name);
+}
+:root:active-view-transition-type(court, case) {
+  .slides {
+    view-transition-name: none;
+  }
+  .disclaimer {
+    view-transition-name: disclaimer;
+  }
+}
+:root:active-view-transition-type(case) {
+  [data-opening],
+  .case-header {
+    view-transition-name: case;
+  }
+  [data-opening] .case-seal,
+  .case-header .case-seal {
+    view-transition-name: seal;
+  }
+}
+
+::view-transition {
+  pointer-events: none;
+}
+:root:active-view-transition-type(court, case) {
+  /*
+   * React leaves the page itself out of a transition it thinks touches only
+   * named parts. Here the old page must stay until the panel covers it.
+   */
+  & {
+    view-transition-name: root !important;
+  }
+  &::view-transition-group(root) {
+    opacity: 1 !important;
+  }
+  &::view-transition-group(disclaimer) {
+    z-index: 5;
+  }
+  &::view-transition-old(root),
+  &::view-transition-new(root) {
+    animation: 640ms step-end both leave;
+    mix-blend-mode: normal;
+  }
+  &::view-transition-new(root) {
+    animation-name: come;
+  }
+  &::view-transition-group(.crier) {
+    z-index: 4;
+  }
+  &::view-transition-new(.crier) {
+    animation: 640ms linear both proclaim;
+  }
+  &::view-transition-group(.panel) {
+    z-index: 3;
+  }
+  &::view-transition-new(.panel) {
+    animation: 640ms both sweep;
+  }
+}
+:root:active-view-transition-type(case) {
+  &::view-transition-group(case) {
+    z-index: 2;
+    overflow: clip;
+    border-radius: var(--radius-lg);
+    background:
+      radial-gradient(circle, rgb(255 255 255 / 0.16) 1.3px, transparent 1.8px)
+        0 0 / 13px 13px,
+      var(--color-navy);
+    animation-duration: 420ms;
+    animation-timing-function: cubic-bezier(0.6, 0, 0.1, 1);
+  }
+  &::view-transition-old(case),
+  &::view-transition-new(case) {
+    height: 100%;
+    object-fit: cover;
+    object-position: top;
+    mix-blend-mode: normal;
+  }
+  &::view-transition-old(case) {
+    animation: 150ms ease-out both fade-out;
+  }
+  &::view-transition-new(case) {
+    animation: 220ms ease-in 420ms both fade-in;
+  }
+  /* The title stands where the header will say the name again. */
+  .crier-title {
+    place-content: center start;
+    width: min(100%, 80rem);
+    margin-inline: auto;
+    text-align: left;
+    padding-bottom: 20vh;
+  }
+  /* Not before there is a panel behind it. */
+  &::view-transition-new(.crier) {
+    animation-name: proclaim-late;
+  }
+  /* A tile without a seal: it is stamped once there is a panel under it. */
+  &::view-transition-new(seal):only-child {
+    animation: 200ms ease-in 360ms both fade-in;
+  }
+  &::view-transition-group(seal) {
+    z-index: 4;
+    animation-duration: 520ms;
+    animation-timing-function: cubic-bezier(0.6, 0, 0.1, 1);
+  }
+}
+
+@keyframes leave {
+  0% {
+    opacity: 1;
+  }
+  46%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes come {
+  0% {
+    opacity: 0;
+  }
+  46%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes sweep {
+  0% {
+    transform: translateX(-100%);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.2, 1);
+  }
+  42% {
+    transform: none;
+  }
+  58% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.7, 0, 0.4, 1);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+@keyframes proclaim {
+  0%,
+  22% {
+    opacity: 0;
+  }
+  38%,
+  62% {
+    opacity: 1;
+  }
+  80%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes proclaim-late {
+  0%,
+  36% {
+    opacity: 0;
+  }
+  48%,
+  60% {
+    opacity: 1;
+  }
+  74%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The live trial's arena shrinks into its banner, and grows back. */
+:root:active-view-transition-type(scene) {
+  .disclaimer {
+    view-transition-name: disclaimer;
+  }
+  .site-header {
+    view-transition-name: site-header;
+  }
+  &::view-transition-group(disclaimer),
+  &::view-transition-group(site-header) {
+    z-index: 5;
+  }
+  &::view-transition-group(.arena) {
+    overflow: clip;
+    background: var(--color-ink);
+  }
+  &::view-transition-group(.statue) {
+    z-index: 2;
+  }
+  &::view-transition-group(.arena),
+  &::view-transition-group(.statue) {
+    animation-duration: 640ms;
+    animation-timing-function: cubic-bezier(0.6, 0, 0.1, 1);
+  }
+  /* Text isn't stretched on the way: it goes first and comes last. */
+  &::view-transition-old(.arena),
+  &::view-transition-new(.arena) {
+    height: 100%;
+    object-fit: none;
+    object-position: top;
+    mix-blend-mode: normal;
+  }
+  &::view-transition-old(.arena) {
+    animation: 160ms ease-out both fade-out;
+  }
+  &::view-transition-new(.arena) {
+    animation: 260ms ease-in 380ms both fade-in;
+  }
+}
+
+/* Less motion: pages and scenes only fade into each other. */
+@media (prefers-reduced-motion: reduce) {
+  .crier-panel,
+  .crier-title {
+    display: none !important;
+  }
+  :root .slides,
+  :root [data-opening],
+  :root .case-header,
+  :root .case-seal {
+    view-transition-name: none !important;
+  }
+  :root::view-transition-group(*) {
+    animation: none !important;
+  }
+  :root::view-transition-old(*) {
+    animation: 200ms ease-out both fade-out !important;
+  }
+  :root::view-transition-new(*) {
+    animation: 200ms ease-in both fade-in !important;
+  }
+  /* These two are the same before and after. */
+  :root::view-transition-old(disclaimer),
+  :root::view-transition-old(site-header) {
+    display: none;
+  }
+  :root::view-transition-new(disclaimer),
+  :root::view-transition-new(site-header) {
+    animation: none !important;
+  }
+}

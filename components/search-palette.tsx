@@ -4,6 +4,7 @@ import { Command } from "cmdk";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { normalizeTicker, symbolOf } from "@/lib/data/ticker";
+import { announce } from "./crier";
 import type { Listing } from "./search";
 
 /** The typed text as an NSE symbol, or null if it can't be one. */
@@ -48,7 +49,9 @@ export default function SearchPalette({
   const go = (to: string) => {
     onClose();
     setText("");
-    router.push(`/stock/${encodeURIComponent(to)}`);
+    const href = `/stock/${encodeURIComponent(to)}`;
+    announce(stocks.find((s) => s.symbol === to)?.name ?? to, href);
+    router.push(href, { transitionTypes: ["court"] });
   };
   const row =
     "flex cursor-pointer items-center justify-between gap-4 rounded-md px-3 py-3 data-[selected=true]:bg-paper";

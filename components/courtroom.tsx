@@ -11,10 +11,21 @@ import {
 } from "react";
 import type { Convened } from "@/lib/live/claim";
 import { findRun, readRun, type Run } from "@/lib/live/feed";
+import { Pulse } from "./pulse";
 
-const LiveTrial = dynamic(() =>
-  import("./live-trial").then((m) => m.LiveTrial),
-);
+const loadTrial = () => import("./live-trial").then((m) => m.LiveTrial);
+const LiveTrial = dynamic(loadTrial, {
+  loading: () => (
+    <div
+      role="status"
+      data-ground="dark"
+      className="-mb-28 grid min-h-screen place-content-center bg-ink text-title text-fg"
+    >
+      <span className="sr-only">Opening the courtroom</span>
+      <Pulse />
+    </div>
+  ),
+});
 
 /** `lost`: the request itself didn't get through. */
 export type Answer = Convened | { state: "lost" };
@@ -72,6 +83,8 @@ export function Courtroom({
   const convene = useCallback(async () => {
     setAsking(true);
     setAnswer(null);
+    // On its way while the court is asked.
+    loadTrial().catch(() => {});
     let next: Answer;
     try {
       const res = await fetch(`/api/tribunal/${encodeURIComponent(symbol)}`, {

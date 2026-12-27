@@ -1,19 +1,28 @@
 import { layOut, TILES } from "@/lib/view/tiles";
+import { Pulse } from "./pulse";
 import { SiteHeader } from "./site-header";
 
 /** Grey shapes where the content will be, so that nothing moves when it lands. */
 const Bar = ({ className }: { className: string }) => (
   <div
-    className={`beat bg-fg/15 ${className.includes("rounded") ? "" : "rounded-full"} ${className}`}
+    className={`bg-fg/15 ${className.includes("rounded") ? "" : "rounded-full"} ${className}`}
   />
 );
 
-const Waiting = () => <p className="sr-only">Loading</p>;
+const Waiting = ({ className }: { className: string }) => (
+  <p role="status" className={className}>
+    <span className="sr-only">Loading</span>
+    <Pulse />
+  </p>
+);
 
 export function StockSkeleton() {
   return (
-    <div data-ground="dark" className="relative overflow-hidden pb-10 sky">
-      <Waiting />
+    <div
+      data-ground="dark"
+      className="case-header relative overflow-hidden pb-10 sky"
+    >
+      <Waiting className="absolute top-52 right-1/2 translate-x-1/2 text-title md:top-72 md:right-1/4" />
       <SiteHeader />
       <div className="mx-auto max-w-7xl px-4 md:px-8">
         <div className="max-w-2xl pt-80 pb-14 md:pt-44 md:pb-20">
@@ -42,7 +51,7 @@ export function StockSkeleton() {
 export function CaseSkeleton() {
   return (
     <div data-ground="dark" className="card-blue h-145">
-      <Waiting />
+      <Waiting className="absolute top-5 right-5 text-lead md:top-7 md:right-7" />
       <div className="dots" />
       <Bar className="h-4 w-24" />
       <Bar className="mt-3 h-8 w-48" />
@@ -58,7 +67,7 @@ export function CaseSkeleton() {
 export function DocketSkeleton({ count }: { count: number }) {
   return (
     <>
-      <Waiting />
+      <Waiting className="mb-4 text-lead" />
       <div aria-hidden className="mb-6 flex flex-wrap gap-2">
         {["w-16", "w-32", "w-24", "w-28", "w-40"].map((w) => (
           <Bar key={w} className={`h-9.5 ${w}`} />

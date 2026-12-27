@@ -164,8 +164,64 @@ test("a trial says how long it takes, before and while it is on", async ({
   await page.goto("/stock/TCS");
   await expect(page.getByText(wait)).toBeVisible();
   await page.getByRole("button", { name: "Convene the tribunal" }).click();
-  await expect(page.getByText("Live trial, NSE: TCS")).toBeVisible();
-  await expect(page.getByText(wait)).toBeInViewport();
+  const arena = page.getByRole("region", { name: "The trial" });
+  await expect(arena.getByText("Live trial, NSE: TCS")).toBeVisible();
+  await expect(arena.getByText(wait)).toBeInViewport();
+  await expect(arena.getByText("Verdict", { exact: true })).toBeInViewport();
+  await sound(page);
+});
+
+test("the arena makes way for news, and comes back in a long gap", async ({
+  page,
+}) => {
+  const event = (seq: number, event: object) => ({
+    seq,
+    event,
+    created_at: new Date().toISOString(),
+  });
+  let rows = [event(1, { type: "started", step: "bull.opening" })];
+  await page.route("**/rest/v1/live_runs*", (route) =>
+    route.fulfill({
+      json: [
+        { id: "r1", ticker: "TCS.NS", created_at: new Date().toISOString() },
+      ],
+    }),
+  );
+  await page.route("**/rest/v1/report_events*", (route) => {
+    const after = Number(/gt\.(\d+)/.exec(route.request().url())?.[1]);
+    return route.fulfill({ json: rows.filter((r) => r.seq > after) });
+  });
+  await page.goto("/stock/TCS");
+  const arena = page.getByRole("region", { name: "The trial" });
+  await expect(arena).toBeVisible();
+  rows = [
+    ...rows,
+    event(2, {
+      type: "checked",
+      step: "bull.opening",
+      redo: true,
+      caught: ["A number is not in the evidence."],
+    }),
+  ];
+  await expect(arena).toBeHidden({ timeout: 12_000 });
+  await expect(
+    page.getByText("A number is not in the evidence."),
+  ).toBeVisible();
+  await sound(page);
+  await expect(arena).toBeVisible({ timeout: 20_000 });
+  await arena.getByRole("button", { name: "Read the arguments" }).click();
+  await expect(arena).toBeHidden();
+});
+
+test("a link says where it leads, and gets there", async ({ page }) => {
+  await page.goto("/");
+  await page.locator('#docket a[href="/stock/IEX"]').click();
+  await expect(page).toHaveURL(/\/stock\/IEX$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Indian Energy Exchange",
+  );
+  await expect(page.locator("html")).not.toHaveAttribute("data-calling");
+  await sound(page);
 });
 
 test("the method page explains the checks", async ({ page }) => {

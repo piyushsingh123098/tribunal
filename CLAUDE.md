@@ -72,6 +72,9 @@ See every token and component at `/design`. Tokens live in `app/globals.css`.
 - Live trials (`docs/adr/001-live-runs.md`): the job in `lib/live/run.ts` maps engine events to `report_events`; the page rebuilds everything from those rows (`lib/live/state.ts`).
 - Sculptures come from `pnpm art`; every photo needs a source in `public/art/CREDITS.md`.
 - Motion explains something (scales tip, digits roll, dots follow the pointer) and stops for reduced motion.
+- Links between pages use `CourtLink` (title of the next page; `opens` for a tile that grows into the report header). Transitions are native view transitions: `components/crier.tsx` and `globals.css`.
+- A live trial fills the screen with `components/arena.tsx` while there is nothing to read, and shrinks to a banner for news. Its styles are a CSS module, so other pages never load them.
+- Every wait shows `<Pulse />`, never a spinner.
 - Headlines with advice wording ("buy", "price target") are shown as withheld, with their ID, source and link.
 - Avoid: purple gradients, glassmorphism, glowing borders, emoji icons, generic 3-card icon grids, stock photos.
 

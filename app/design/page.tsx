@@ -8,6 +8,7 @@ import { Odometer } from "@/components/odometer";
 import { PriceChart } from "@/components/price-chart";
 import { RunCard } from "@/components/run-card";
 import { Scales } from "@/components/scales";
+import { Pulse } from "@/components/pulse";
 import { Sculpture } from "@/components/sculpture";
 import { Section } from "@/components/section";
 import { Seen } from "@/components/seen";
@@ -195,6 +196,12 @@ export default function DesignPage() {
           Flags: <Unverified /> a check failed twice.{" "}
           <Badge>Market context</Badge> price facts only, so it can&apos;t
           decide the verdict.
+        </p>
+      </Section>
+
+      <Section label="Waiting" title="One sign for every wait.">
+        <p className="flex items-center gap-6 text-head">
+          <Pulse /> <span className="text-lead">Calling the court</span>
         </p>
       </Section>
 

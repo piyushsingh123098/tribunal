@@ -7,35 +7,34 @@ import type { StepKey } from "@/lib/live/events";
 import {
   applyRows,
   FAILED,
-  STAGES,
+  isNews,
   START,
   statusLine,
   WAIT,
+  type EventRow,
   type LiveState,
   type StepNote,
 } from "@/lib/live/state";
 import { day } from "@/lib/view/format";
 import type { Side } from "@/lib/view/report";
+import { Arena, Banner, useArena } from "./arena";
 import { ArgumentCard } from "./argument-card";
 import { Tally } from "./ballots";
 import { CitedText } from "./cited";
 import { Switch } from "./debate";
+import { Pulse } from "./pulse";
 import { RebuttalLink } from "./rebuttal-link";
 import { Balance } from "./scales";
 import { Sculpture } from "./sculpture";
+import { announceVerdict } from "./notify";
 import { Seen } from "./seen";
 import { StanceSeal } from "./stance-seal";
+import { clock, Stages } from "./trial-stages";
 
 const SIDES = ["bull", "bear"] as const;
 const NAME = { bull: "The Bull", bear: "The Bear" } as const;
 /** How long the verdict stands before the full report takes its place. */
 const REPORT_AFTER_S = 12;
-
-/** "2:05" from milliseconds. */
-const clock = (ms: number) => {
-  const s = Math.max(0, Math.round(ms / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-};
 
 function useNow(running: boolean) {
   const [now, setNow] = useState(() => Date.now());
@@ -45,58 +44,6 @@ function useNow(running: boolean) {
     return () => clearInterval(timer);
   }, [running]);
   return now;
-}
-
-/** Data, Opening, Rebuttal, Verdict, Checked: where the trial is, and when each part ended. */
-function Stages({
-  state,
-  start,
-  now,
-}: {
-  state: LiveState;
-  start: number;
-  now: number;
-}) {
-  const at = state.finished.length;
-  return (
-    <ol aria-label="Stages of the trial" className="grid grid-cols-5">
-      {STAGES.map((name, i) => {
-        const over = i < at;
-        const active = i === at && !state.end;
-        return (
-          <li
-            key={name}
-            aria-current={active ? "step" : undefined}
-            className="relative pt-5 text-center"
-          >
-            {i > 0 && (
-              <span
-                aria-hidden
-                className={`absolute top-1.5 right-1/2 left-[-50%] border-t-2 transition-colors duration-700 ${i <= at ? "border-white" : "border-dotted border-fg/40"}`}
-              />
-            )}
-            <span
-              aria-hidden
-              className={`absolute top-0 left-1/2 size-3.5 -translate-x-1/2 rounded-full border-2 transition-colors duration-500 ${over ? "border-white bg-white" : active ? "beat border-white bg-ink" : "border-[#5b6a8c] bg-ink"}`}
-            />
-            <span
-              className={`block text-micro md:text-small ${over || active ? "font-medium" : "text-quiet"}`}
-            >
-              {name}
-              {over && <span className="sr-only">, done</span>}
-            </span>
-            <span className="block figures text-micro text-quiet">
-              {over
-                ? clock(Date.parse(state.finished[i]!) - start)
-                : active
-                  ? clock(now - start)
-                  : "\u00a0"}
-            </span>
-          </li>
-        );
-      })}
-    </ol>
-  );
 }
 
 /** What the checks caught in an answer, where it happened. */
@@ -134,18 +81,9 @@ function Notes({ notes }: { notes: StepNote[] }) {
 }
 
 const Writing = ({ words }: { words: string }) => (
-  <div className="py-6">
-    <p className="text-small text-quiet">{words}</p>
-    <div aria-hidden className="mt-4 grid gap-3">
-      {["w-full", "w-11/12", "w-2/3"].map((w, i) => (
-        <span
-          key={w}
-          className={`beat h-2.5 rounded-full bg-fg/20 ${w}`}
-          style={{ animationDelay: `${i * 200}ms` }}
-        />
-      ))}
-    </div>
-  </div>
+  <p className="flex items-center gap-3 py-6 text-small text-quiet">
+    {words} <Pulse />
+  </p>
 );
 
 /** Items that arrive together are laid down one after another. */
@@ -282,10 +220,11 @@ function VoteRow({ state }: { state: LiveState }) {
                     )}
                   </Land>
                 ) : (
-                  <p className="beat text-small md:mt-2">
+                  <p className="flex items-center gap-3 text-small md:mt-2">
                     {step?.status === "redoing"
                       ? "Weighing it again"
-                      : "Weighing"}
+                      : "Weighing"}{" "}
+                    <Pulse />
                   </p>
                 )}
               </div>
@@ -409,6 +348,17 @@ function ToReport({ ready, onOpen }: { ready: boolean; onOpen: () => void }) {
   );
 }
 
+const DROPPED =
+  "The connection dropped. The trial goes on, and this page catches up when it is back.";
+
+/** Why this trial won't end in a report, if it won't. */
+const failureOf = (state: LiveState, lost: boolean) =>
+  state.end && state.end !== "saved"
+    ? FAILED[state.end]
+    : lost
+      ? "The court has gone quiet. This trial won't be finished."
+      : null;
+
 /** A trial as it happens, from its first event to the saved report. */
 export function LiveTrial({
   run,
@@ -435,7 +385,31 @@ export function LiveTrial({
   const now = useNow(!state.end);
   const lost = !state.end && now - start > LOST_AFTER_MS;
 
-  useEffect(() => follow(run.id, addRows, setConnected), [run.id]);
+  /** When something to read last came in, by this reader's clock. */
+  const [newsAt, setNewsAt] = useState<number | null>(null);
+  /** The Judge nods at each check. */
+  const [checks, setChecks] = useState(0);
+  const { full, banner, kept, read, watch } = useArena({
+    over: !!state.verdict || !!state.end || lost,
+    newsAt,
+  });
+  useEffect(() => {
+    const onRows = (rows: EventRow[]) => {
+      addRows(rows);
+      if (rows.some((r) => isNews(r.event))) setNewsAt(Date.now());
+      const checked = rows.filter((r) => r.event.type === "checked").length;
+      if (checked) setChecks((n) => n + checked);
+    };
+    return follow(run.id, onRows, setConnected);
+  }, [run.id]);
+
+  // For readers who asked to be told and are looking at something else.
+  const ruled = state.verdict?.stance;
+  const broken = failureOf(state, lost);
+  useEffect(() => {
+    if (ruled) announceVerdict(`The verdict on ${name} is in: ${ruled}.`);
+    else if (broken) announceVerdict(`The trial of ${name} broke off.`);
+  }, [ruled, broken, name]);
 
   // Ask the site for a page with the new report, then load it behind this one.
   const saved = state.end === "saved";
@@ -448,100 +422,92 @@ export function LiveTrial({
       .finally(() => router.refresh());
   }, [saved, router, symbol]);
 
-  const rebutting = !!state.steps["bull.rebuttal"];
   const judging = !!state.steps["judge.vote1"];
-  /** Lit while it is that side's turn. */
-  const lit = (s: Side) =>
-    (["opening", "rebuttal"] as const).some((r) => {
-      const status = state.steps[`${s}.${r}`]?.status;
-      return status === "working" || status === "redoing";
-    });
-  const failure =
-    state.end && state.end !== "saved"
-      ? FAILED[state.end]
-      : lost
-        ? "The court has gone quiet. This trial won't be finished."
-        : null;
-  const statue = "absolute bottom-0 transition duration-1000 ease-settle";
+  /** The page has one h1: the arena's, while that is up. */
+  const Name = full ? "p" : "h1";
+  const dropped = !connected && !state.end;
+  const status = broken ?? statusLine(state);
+  const stages = <Stages state={state} start={start} now={now} />;
   return (
     <div
       data-ground="dark"
       className="-mb-28 min-h-screen bg-linear-to-b from-ink via-navy to-ink pb-24 text-fg"
     >
-      {header}
-      <div className="mx-auto max-w-7xl px-4 pt-10 md:px-8">
-        <p className="text-small text-quiet">Live trial, NSE: {symbol}</p>
-        <h1 className="mt-2 text-head tight md:text-display">{name}</h1>
-        {!state.end && !lost && (
-          <p className="mt-4 max-w-md text-body md:text-lead">{WAIT}</p>
-        )}
-        {failure && (
-          <button
-            type="button"
-            onClick={onLeave}
-            className="mt-6 rounded-full bg-white px-6 py-3 text-body font-medium text-ink transition-colors hover:bg-sky"
-          >
-            Back to the stock
-          </button>
-        )}
-      </div>
-
-      <div className="sticky top-0 z-20 mt-8 border-y border-rule bg-ink py-4">
-        <div className="mx-auto grid max-w-7xl items-center gap-4 px-4 md:grid-cols-2 md:px-8">
-          <div className="max-md:order-last max-md:min-h-12">
-            <p role="status" className="text-small md:text-lead">
-              {failure ?? statusLine(state)}
-            </p>
-            {!connected && !state.end && (
-              <p className="mt-1 text-small text-quiet">
-                The connection dropped. The trial goes on, and this page catches
-                up when it is back.
-              </p>
-            )}
-            {saved && (
-              <ToReport
-                ready={!!madeAt && madeAt !== madeBefore}
-                onOpen={onLeave}
-              />
-            )}
-            {judging && !saved && (
-              <a
-                href="#judge"
-                className="mt-1 inline-block text-small underline underline-offset-4"
-              >
-                Go to the Judge
-              </a>
-            )}
-          </div>
-          <Stages state={state} start={start} now={now} />
+      {/* Stays within reach over the arena, which covers the screen. */}
+      <div className="h-17">
+        <div
+          className={`site-header ${full ? "fixed inset-x-0 top-0 z-30" : ""}`}
+        >
+          {header}
         </div>
       </div>
-
-      <div className="mx-auto max-w-7xl px-4 md:px-8">
-        <div aria-hidden className="relative h-48 overflow-hidden md:h-72">
-          <div
-            className={`${statue} left-0 w-[42%] max-w-68 md:left-[10%] ${rebutting ? "translate-x-[14%]" : ""} ${lit("bull") ? "" : "opacity-45"}`}
-          >
-            <div className="-scale-x-100">
-              <Sculpture
-                name="bull"
-                sizes="(min-width: 768px) 272px, 42vw"
-                className="h-auto w-full"
-              />
-            </div>
-          </div>
-          <p className="absolute inset-x-0 bottom-6 text-center font-display text-display md:bottom-14 md:text-colossal">
-            v.
-          </p>
-          <div
-            className={`${statue} right-[8%] w-[25%] max-w-37 md:right-[16%] ${rebutting ? "-translate-x-[24%]" : ""} ${lit("bear") ? "" : "opacity-45"}`}
-          >
-            <Sculpture
-              name="bear"
-              sizes="(min-width: 768px) 148px, 25vw"
-              className="h-auto w-full"
+      {full && (
+        <>
+          <Arena
+            name={name}
+            symbol={symbol}
+            line={dropped ? DROPPED : status}
+            checks={checks}
+            entering={newsAt === null}
+            onRead={newsAt === null ? undefined : read}
+            stages={stages}
+            elapsed={clock(now - start)}
+          />
+          <div style={{ height: kept }} />
+        </>
+      )}
+      {!full && (
+        <Banner
+          ref={banner}
+          line={status}
+          checks={checks}
+          still={!!state.verdict || !!broken}
+          stages={stages}
+        >
+          {dropped && <p className="mt-1 text-small text-quiet">{DROPPED}</p>}
+          {saved && (
+            <ToReport
+              ready={!!madeAt && madeAt !== madeBefore}
+              onOpen={onLeave}
             />
-          </div>
+          )}
+          {!saved && !broken && (
+            <p className="flex gap-4 text-small">
+              {judging && (
+                <a href="#judge" className="underline underline-offset-4">
+                  Go to the Judge
+                </a>
+              )}
+              {!state.verdict && (
+                <button
+                  type="button"
+                  onClick={watch}
+                  className="underline underline-offset-4"
+                >
+                  Watch the court
+                </button>
+              )}
+            </p>
+          )}
+        </Banner>
+      )}
+
+      <div inert={full} className="mx-auto max-w-7xl px-4 md:px-8">
+        <div className="pt-10 pb-8">
+          <p className="text-small text-quiet">Live trial, NSE: {symbol}</p>
+          <Name className="mt-2 text-head tight md:text-display">{name}</Name>
+          {!state.end && !lost && (
+            <p className="mt-4 max-w-md text-body md:text-lead">{WAIT}</p>
+          )}
+          {broken && (
+            <button
+              type="button"
+              onClick={onLeave}
+              className="mt-6 rounded-full bg-white px-6 py-3 text-body font-medium text-ink transition-colors hover:bg-sky"
+            >
+              Back to the stock
+            </button>
+          )}
         </div>
         <div className="flex justify-center border-t border-rule py-6 md:hidden">
           <Switch

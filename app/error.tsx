@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { CourtLink } from "@/components/court-link";
 import { useEffect } from "react";
 import { Notice } from "@/components/notice";
 import { Retry } from "@/components/retry";
@@ -19,9 +19,13 @@ export default function ErrorPage({
         // The real header reads the database, which may be what broke.
         header={
           <div className="mx-auto max-w-7xl px-4 pt-5 md:px-8">
-            <Link href="/" className="inline-block py-2 text-lead tight">
+            <CourtLink
+              href="/"
+              title="Every stock gets a trial."
+              className="inline-block py-2 text-lead tight"
+            >
               Tribunal
-            </Link>
+            </CourtLink>
           </div>
         }
         title="The court had to adjourn"

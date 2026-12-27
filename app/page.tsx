@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
+import { CourtLink } from "@/components/court-link";
 import { Docket } from "@/components/docket";
 import { DotField } from "@/components/dot-field";
 import { Odometer } from "@/components/odometer";
@@ -150,12 +150,13 @@ function Trust() {
               only partly backed by their headline. Those stay on the page,
               marked.
             </p>
-            <Link
+            <CourtLink
               href="/method"
+              title="How a trial works"
               className="mt-8 inline-block rounded-full bg-ink px-6 py-3 text-small font-medium text-white transition-colors hover:bg-royal"
             >
               See every check
-            </Link>
+            </CourtLink>
           </div>
         </div>
       </Seen>

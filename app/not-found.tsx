@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { CourtLink } from "@/components/court-link";
 import { Notice } from "@/components/notice";
 import { SearchField } from "@/components/search";
 import { SiteFooter } from "@/components/site-footer";
@@ -19,9 +19,13 @@ export default function NotFound() {
           <p>
             The address may be mistyped, or the page has moved. Look up a stock,
             or go back to the{" "}
-            <Link href="/#docket" className="underline underline-offset-4">
+            <CourtLink
+              href="/#docket"
+              title="The docket"
+              className="underline underline-offset-4"
+            >
               docket
-            </Link>
+            </CourtLink>
             .
           </p>
           <div className="mt-8">

@@ -128,6 +128,21 @@ export function applyRows(state: LiveState, rows: EventRow[]): LiveState {
   }, state);
 }
 
+/** Whether an event puts something on the page to read. */
+export function isNews(e: LiveEvent): boolean {
+  switch (e.type) {
+    case "gathering":
+    case "pack":
+    case "started":
+      return false;
+    // A clean check leaves no note.
+    case "checked":
+      return e.caught.length > 0;
+    default:
+      return true;
+  }
+}
+
 const NAME = { bull: "The Bull", bear: "The Bear" } as const;
 
 export const FAILED: Record<FailReason, string> = {

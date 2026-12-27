@@ -4,6 +4,8 @@ import {
   Instrument_Serif,
   JetBrains_Mono,
 } from "next/font/google";
+import { Suspense } from "react";
+import { Crier } from "@/components/crier";
 import { Disclaimer } from "@/components/disclaimer";
 import { siteUrl } from "@/lib/site";
 import "./globals.css";
@@ -42,11 +44,16 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      // Page changes jump to the top; only links within a page glide.
+      data-scroll-behavior="smooth"
       className={`${display.variable} ${sans.variable} ${mono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
         {children}
         <Disclaimer />
+        <Suspense fallback={null}>
+          <Crier />
+        </Suspense>
       </body>
     </html>
   );
