@@ -60,6 +60,28 @@ export type Database = {
           },
         ]
       }
+      api_hits: {
+        Row: {
+          hits: number
+          minute: string
+          route: string
+          visitor: string
+        }
+        ComputedFields: never
+        Insert: {
+          hits?: number
+          minute: string
+          route: string
+          visitor: string
+        }
+        Update: {
+          hits?: number
+          minute?: string
+          route?: string
+          visitor?: string
+        }
+        Relationships: []
+      }
       bank_metrics: {
         Row: {
           advances_growth_yoy_pct: number | null
