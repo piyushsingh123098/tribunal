@@ -11,11 +11,15 @@ import { Seen } from "./seen";
 import { SiteHeader } from "./site-header";
 import { StanceSeal } from "./stance-seal";
 
-/** Each photo has its own shape; these make them stand equally tall. The bull has no base, so it stands on the price card. */
+/**
+ * Above the text up to tablets, beside it from there on. Each photo has its own
+ * shape; these make them stand equally tall. The bull has no base, so beside
+ * the text it stands on the price card.
+ */
 const STATUE_WIDTH: Record<SculptureName, string> = {
-  bull: "w-72 md:w-88 lg:w-136 right-0 top-16 md:top-auto md:bottom-0",
-  bear: "w-36 md:w-92 right-4 md:right-20 top-14 md:top-16",
-  judge: "w-36 md:w-80 right-4 md:right-28 top-14 md:top-14",
+  bull: "top-16 right-0 w-72 md:w-104 lg:top-auto lg:bottom-0 lg:w-[42vw] xl:w-136",
+  bear: "top-14 right-4 w-36 md:right-12 md:w-48 lg:top-16 lg:right-4 lg:w-92 xl:right-20",
+  judge: "top-14 right-4 w-36 md:right-12 md:w-48 lg:w-80 xl:right-28",
 };
 
 /** Beside the statue where there is room, else on its corner, off the text. */
@@ -61,7 +65,7 @@ export function StockHero({
           />
           {stance && (
             <div
-              className={`case-seal absolute top-44 left-0 w-28 md:top-auto md:right-0 md:bottom-6 md:left-auto xl:bottom-10 xl:w-44 ${SEAL_RIGHT[statue]}`}
+              className={`case-seal absolute top-44 left-0 w-28 md:top-60 md:w-36 lg:top-auto lg:right-0 lg:bottom-6 lg:left-auto lg:w-28 xl:bottom-10 xl:w-44 ${SEAL_RIGHT[statue]}`}
             >
               <StanceSeal
                 stance={stance}
@@ -70,7 +74,8 @@ export function StockHero({
               />
             </div>
           )}
-          <div className="relative max-w-2xl pt-80 pb-14 md:pt-44 md:pb-20">
+          {/* Narrow enough that a long name wraps before it reaches the statue. */}
+          <div className="relative max-w-2xl pt-80 pb-14 md:pt-104 md:pb-20 lg:max-w-lg lg:pt-44 xl:max-w-xl">
             <p className="flex flex-wrap gap-2">
               <span className="pill bg-white font-medium text-ink">
                 NSE: {symbol}

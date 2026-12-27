@@ -22,10 +22,10 @@ export function StockSkeleton() {
       data-ground="dark"
       className="case-header relative overflow-hidden pb-10 sky"
     >
-      <Waiting className="absolute top-52 right-1/2 translate-x-1/2 text-title md:top-72 md:right-1/4" />
+      <Waiting className="absolute top-52 right-1/2 translate-x-1/2 text-title lg:top-72 lg:right-1/4" />
       <SiteHeader />
       <div className="mx-auto max-w-7xl px-4 md:px-8">
-        <div className="max-w-2xl pt-80 pb-14 md:pt-44 md:pb-20">
+        <div className="max-w-2xl pt-80 pb-14 md:pt-104 md:pb-20 lg:max-w-lg lg:pt-44 xl:max-w-xl">
           <Bar className="h-6 w-44" />
           <Bar className="mt-6 h-24 w-full rounded-lg md:h-36" />
           <Bar className="mt-6 h-5 w-full max-w-md" />

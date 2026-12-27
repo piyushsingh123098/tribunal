@@ -215,27 +215,35 @@ test("the arena makes way for news, and comes back in a long gap", async ({
   await expect(arena).toBeHidden();
 });
 
-test("the header's seal stays clear of the text at every width", async ({
+test("the header's text stays clear of the statue and the seal", async ({
   page,
 }) => {
-  await page.goto("/stock/IEX");
-  for (const width of [320, 390, 768, 820, 1024, 1200, 1280, 1440, 1920]) {
+  await page.goto("/stock/IEX", { waitUntil: "networkidle" });
+  // The longest name on the docket, so any company may get any stance.
+  await page.getByRole("heading", { level: 1 }).evaluate((h1) => {
+    h1.textContent = "Computer Age Management Services";
+  });
+  for (const width of [320, 390, 768, 820, 1023, 1024, 1200, 1280, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     const touched = await page.evaluate(() => {
       const header = document.querySelector(".case-header")!;
-      const seal = header.querySelector(".case-seal")!.getBoundingClientRect();
+      const things = [...header.querySelectorAll(".case-seal, img")].map((el) =>
+        el.getBoundingClientRect(),
+      );
       return [...header.querySelectorAll("h1, h1 ~ p, .pill")]
         .flatMap((el) => {
           const range = document.createRange();
           range.selectNodeContents(el);
           return [...range.getClientRects()];
         })
-        .some(
-          (r) =>
-            r.right > seal.left &&
-            r.left < seal.right &&
-            r.bottom > seal.top &&
-            r.top < seal.bottom,
+        .some((r) =>
+          things.some(
+            (t) =>
+              r.right > t.left &&
+              r.left < t.right &&
+              r.bottom > t.top &&
+              r.top < t.bottom,
+          ),
         );
     });
     expect(touched, `at ${width}px`).toBe(false);
