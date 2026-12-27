@@ -155,6 +155,10 @@ function roundLine(s: LiveState, round: "opening" | "rebuttal"): string {
     : "Now they answer each other.";
 }
 
+/** Said beside the button and for as long as a trial is on. */
+export const WAIT =
+  "This takes 5-10 minutes. You can leave; the report will be here when you return.";
+
 /** Where the trial is, in one sentence. */
 export function statusLine(s: LiveState): string {
   if (s.end === "saved") return "The report is saved.";
@@ -165,7 +169,7 @@ export function statusLine(s: LiveState): string {
     case 0:
       return s.gathering
         ? "Fetching prices, accounts and headlines."
-        : "The clerk is opening the courtroom. This takes about a minute.";
+        : "The clerk is opening the courtroom.";
     case 1:
       return roundLine(s, "opening");
     case 2:

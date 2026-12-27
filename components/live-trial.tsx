@@ -10,6 +10,7 @@ import {
   STAGES,
   START,
   statusLine,
+  WAIT,
   type LiveState,
   type StepNote,
 } from "@/lib/live/state";
@@ -471,6 +472,9 @@ export function LiveTrial({
       <div className="mx-auto max-w-7xl px-4 pt-10 md:px-8">
         <p className="text-small text-quiet">Live trial, NSE: {symbol}</p>
         <h1 className="mt-2 text-head tight md:text-display">{name}</h1>
+        {!state.end && !lost && (
+          <p className="mt-4 max-w-md text-body md:text-lead">{WAIT}</p>
+        )}
         {failure && (
           <button
             type="button"

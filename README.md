@@ -2,9 +2,9 @@
 
 **Every Indian stock gets a trial.** A Bull argues for it, a Bear argues against it, and a Judge decides. All three are AI agents, and every claim they make can be checked against the evidence.
 
-### [Open the live site](https://tribunal-drab-rho.vercel.app) · [A finished trial](https://tribunal-drab-rho.vercel.app/stock/IEX) · [How it works](https://tribunal-drab-rho.vercel.app/method)
+### [Open the live site](https://tribunalcheck.vercel.app) · [A finished trial](https://tribunalcheck.vercel.app/stock/IEX) · [How it works](https://tribunalcheck.vercel.app/method)
 
-[![Tribunal's home page, with today's case and its verdict](docs/images/home.webp)](https://tribunal-drab-rho.vercel.app)
+[![Tribunal's home page, with today's case and its verdict](docs/images/home.webp)](https://tribunalcheck.vercel.app)
 
 > Educational research tool, not investment advice. Verdicts are only ever Favourable, Neutral or Cautious.
 

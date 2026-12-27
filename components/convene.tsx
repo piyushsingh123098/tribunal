@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { WAIT } from "@/lib/live/state";
 import { useCourt, type Answer } from "./courtroom";
 
 const link = "underline underline-offset-4";
@@ -84,7 +85,7 @@ export function Convene({ again = false }: { again?: boolean }) {
         ) : (
           <span className="text-quiet">
             {again && "Newer data has come in since this report. "}
-            You can watch the debate as it is written. It takes several minutes.
+            You can watch the debate as it is written. {WAIT}
           </span>
         )}
       </div>

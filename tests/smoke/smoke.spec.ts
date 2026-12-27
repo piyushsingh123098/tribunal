@@ -150,6 +150,24 @@ test("when the day's trials are used up, the button says so", async ({
   ).toContainText("Today's 3 live trials have all been held.");
 });
 
+test("a trial says how long it takes, before and while it is on", async ({
+  page,
+}) => {
+  const wait =
+    "This takes 5-10 minutes. You can leave; the report will be here when you return.";
+  await page.route("**/api/tribunal/*", (route) =>
+    route.fulfill({ status: 202, json: { state: "started", run: "r1" } }),
+  );
+  await page.route("**/rest/v1/report_events*", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.goto("/stock/TCS");
+  await expect(page.getByText(wait)).toBeVisible();
+  await page.getByRole("button", { name: "Convene the tribunal" }).click();
+  await expect(page.getByText("Live trial, NSE: TCS")).toBeVisible();
+  await expect(page.getByText(wait)).toBeInViewport();
+});
+
 test("the method page explains the checks", async ({ page }) => {
   await page.goto("/method");
   await sound(page);
